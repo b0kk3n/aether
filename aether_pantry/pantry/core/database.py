@@ -88,11 +88,24 @@ CREATE TABLE IF NOT EXISTS products (
     last_checked TEXT NOT NULL DEFAULT (datetime('now')),
     interval_days INTEGER,
     vacation_offset_days REAL NOT NULL DEFAULT 0,
+    interval_suggestion_dismissed_at TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_products_category_id ON products(category_id);
 CREATE INDEX IF NOT EXISTS idx_products_status ON products(status);
 CREATE INDEX IF NOT EXISTS idx_products_name ON products(name COLLATE NOCASE);
+
+-- Restock log: one row every time a product's status transitions to
+-- in_stock (whether a genuine restock or a manual "postpone" - both mean
+-- "as of right now, this is fine", per the unified restock rule in
+-- ProductService.set_status). Feeds interval-suggestion learning; not
+-- exposed as a purchase history anywhere in the UI.
+CREATE TABLE IF NOT EXISTS restock_log (
+    id TEXT PRIMARY KEY,
+    product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    restocked_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_restock_log_product_id ON restock_log(product_id);
 
 -- Grocery list: a live to-buy queue, not a log. Each line is either
 -- linked to a product (matched by name at add time) or free text.
@@ -183,6 +196,7 @@ def reset_db():
             DROP TABLE IF EXISTS checklist_products;
             DROP TABLE IF EXISTS checklists;
             DROP TABLE IF EXISTS grocery_list_items;
+            DROP TABLE IF EXISTS restock_log;
             DROP TABLE IF EXISTS vacation_log;
             DROP TABLE IF EXISTS vacation_state;
             DROP TABLE IF EXISTS products;
@@ -216,15 +230,14 @@ def set_schema_version(conn: sqlite3.Connection, version: int):
 
 
 # Current schema version
-CURRENT_SCHEMA_VERSION = 1
+CURRENT_SCHEMA_VERSION = 2
 
 
 def migrate_db():
     """Run any pending migrations.
 
-    No migrations yet - schema starts at v1. Future schema changes get
-    their own numbered `if current_version < N` block here, same pattern
-    as the chores app's migrate_db().
+    Future schema changes get their own numbered `if current_version < N`
+    block here, same pattern as the chores app's migrate_db().
     """
     with get_db() as conn:
         current_version = get_schema_version(conn)
@@ -233,3 +246,19 @@ def migrate_db():
             conn.executescript(SCHEMA)
             conn.executescript(PRODUCTS_EFFECTIVE_VIEW_SQL)
             set_schema_version(conn, 1)
+
+        if current_version < 2:
+            # v2: restock history (interval-suggestion learning)
+            try:
+                conn.execute("ALTER TABLE products ADD COLUMN interval_suggestion_dismissed_at TEXT")
+            except Exception:
+                pass  # Column may already exist on fresh DBs
+            conn.executescript("""
+                CREATE TABLE IF NOT EXISTS restock_log (
+                    id TEXT PRIMARY KEY,
+                    product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+                    restocked_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_restock_log_product_id ON restock_log(product_id);
+            """)
+            set_schema_version(conn, 2)

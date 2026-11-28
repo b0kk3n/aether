@@ -10,9 +10,20 @@ from pantry.core.models import (
     ProductUpdate,
     ProductStatus,
     ProductSummary,
+    IntervalSuggestion,
     generate_id,
 )
 from pantry.core.database import get_db
+
+# Minimum restock cycles observed before an interval can be suggested (3
+# restocks = 2 gaps - enough to judge consistency, not just a single data
+# point).
+MIN_RESTOCK_SAMPLES = 3
+
+# "Consistent enough to suggest": the largest gap is at most this many
+# times the smallest gap. Simple and explainable rather than a proper
+# statistical test, which isn't warranted for this few data points anyway.
+MAX_GAP_RATIO = 2.0
 
 
 class ProductService:
@@ -128,7 +139,8 @@ class ProductService:
         last_checked to now and restarts the interval clock. Transitions to
         low/out never touch last_checked. This makes postpone and restocking
         the same action at the data layer: both mean "as of right now, this
-        is fine."
+        is fine." It's also logged to restock_log either way, feeding the
+        interval-suggestion learning in get_interval_suggestions() below.
         """
         product = ProductService.get_by_id(product_id)
         if not product:
@@ -136,9 +148,14 @@ class ProductService:
 
         with get_db() as conn:
             if status == ProductStatus.IN_STOCK:
+                now = datetime.now().isoformat()
                 conn.execute(
                     "UPDATE products SET status = ?, last_checked = ? WHERE id = ?",
-                    (status.value, datetime.now().isoformat(), product_id),
+                    (status.value, now, product_id),
+                )
+                conn.execute(
+                    "INSERT INTO restock_log (id, product_id, restocked_at) VALUES (?, ?, ?)",
+                    (generate_id(), product_id, now),
                 )
             else:
                 conn.execute(
@@ -194,3 +211,83 @@ class ProductService:
         """Products whose effective status is low/out - for grocery-list surfacing."""
         products = ProductService.get_all()
         return [p for p in products if p.effective_status != ProductStatus.IN_STOCK]
+
+    @staticmethod
+    def dismiss_interval_suggestion(product_id: str) -> Optional[Product]:
+        """Suppress a product's interval suggestion until its next restock.
+
+        Not permanent - a new restock after this timestamp means there's
+        fresh evidence, so get_interval_suggestions() will surface it again.
+        """
+        product = ProductService.get_by_id(product_id)
+        if not product:
+            return None
+
+        with get_db() as conn:
+            conn.execute(
+                "UPDATE products SET interval_suggestion_dismissed_at = ? WHERE id = ?",
+                (datetime.now().isoformat(), product_id),
+            )
+
+        return ProductService.get_by_id(product_id)
+
+    @staticmethod
+    def get_interval_suggestions() -> list[IntervalSuggestion]:
+        """Products with no interval set whose restock history looks regular
+        enough to suggest tracking one.
+
+        Needs at least MIN_RESTOCK_SAMPLES restocks (not just one or two),
+        and the gaps between them can't vary by more than MAX_GAP_RATIO -
+        a product bought on wildly different schedules isn't a good
+        candidate for an automatic interval. The suggested value is the
+        median gap (robust to one unusually fast/slow cycle), rounded to
+        whole days and floored at 1.
+        """
+        with get_db() as conn:
+            products = conn.execute(
+                "SELECT id, name, interval_suggestion_dismissed_at FROM products WHERE interval_days IS NULL"
+            ).fetchall()
+
+            suggestions = []
+            for row in products:
+                log_rows = conn.execute(
+                    "SELECT restocked_at FROM restock_log WHERE product_id = ? ORDER BY restocked_at",
+                    (row["id"],),
+                ).fetchall()
+
+                timestamps = [datetime.fromisoformat(r["restocked_at"]) for r in log_rows]
+                if len(timestamps) < MIN_RESTOCK_SAMPLES:
+                    continue
+
+                gaps = [
+                    (timestamps[i] - timestamps[i - 1]).total_seconds() / 86400
+                    for i in range(1, len(timestamps))
+                ]
+                if min(gaps) <= 0 or max(gaps) / min(gaps) > MAX_GAP_RATIO:
+                    continue
+
+                dismissed_at = (
+                    datetime.fromisoformat(row["interval_suggestion_dismissed_at"])
+                    if row["interval_suggestion_dismissed_at"]
+                    else None
+                )
+                if dismissed_at and dismissed_at >= timestamps[-1]:
+                    continue  # dismissed, and no new restock since then
+
+                sorted_gaps = sorted(gaps)
+                mid = len(sorted_gaps) // 2
+                median_gap = (
+                    sorted_gaps[mid]
+                    if len(sorted_gaps) % 2 == 1
+                    else (sorted_gaps[mid - 1] + sorted_gaps[mid]) / 2
+                )
+
+                suggestions.append(IntervalSuggestion(
+                    product_id=row["id"],
+                    product_name=row["name"],
+                    suggested_interval_days=max(1, round(median_gap)),
+                    sample_size=len(timestamps),
+                    average_gap_days=sum(gaps) / len(gaps),
+                ))
+
+        return suggestions

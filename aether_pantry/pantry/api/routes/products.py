@@ -10,6 +10,7 @@ from pantry.core import (
     ProductStatus,
     ProductStatusUpdate,
     ProductService,
+    IntervalSuggestion,
 )
 
 router = APIRouter(prefix="/products", tags=["products"])
@@ -32,6 +33,13 @@ def get_products_needing_attention():
     and FastAPI/Starlette matches routes in registration order.
     """
     return ProductService.get_needing_attention()
+
+
+@router.get("/interval-suggestions", response_model=list[IntervalSuggestion])
+def get_interval_suggestions():
+    """Products with no interval set whose restock history looks regular
+    enough to suggest tracking one. Also registered before /{product_id}."""
+    return ProductService.get_interval_suggestions()
 
 
 @router.get("/{product_id}", response_model=Product)
@@ -62,6 +70,15 @@ def update_product(product_id: str, update: ProductUpdate):
 def set_product_status(product_id: str, update: ProductStatusUpdate):
     """Quick status flip (tap in_stock / low / out). Also used for postpone."""
     product = ProductService.set_status(product_id, update.status)
+    if not product:
+        raise HTTPException(status_code=404, detail="Product not found")
+    return product
+
+
+@router.post("/{product_id}/interval-suggestion/dismiss", response_model=Product)
+def dismiss_interval_suggestion(product_id: str):
+    """Suppress this product's interval suggestion until its next restock."""
+    product = ProductService.dismiss_interval_suggestion(product_id)
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
     return product

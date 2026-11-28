@@ -372,10 +372,11 @@ async function loadProductsView(preserveScroll = false) {
   }
 
   try {
-    const [products, categories, vacation] = await Promise.all([
+    const [products, categories, vacation, suggestions] = await Promise.all([
       api('/products'),
       api('/categories'),
       api('/vacation'),
+      api('/products/interval-suggestions'),
     ]);
     _allCategories = categories;
 
@@ -409,6 +410,20 @@ async function loadProductsView(preserveScroll = false) {
           <button type="button" class="pill-btn" id="add-category-btn">${renderIcon('plus')}<span>Add category</span></button>
         </div>
       `;
+    }
+
+    if (suggestions.length > 0) {
+      html += `<div class="section-label">Suggested intervals</div>`;
+      suggestions.forEach(s => {
+        html += `
+          <div class="attention-row" data-product-id="${s.product_id}">
+            <span class="body">${escapeHTML(s.product_name)}</span>
+            <span class="caption">every ~${s.suggested_interval_days}d</span>
+            <button type="button" class="attention-add-btn" data-action="accept-suggestion" data-interval="${s.suggested_interval_days}">Set interval</button>
+            <button type="button" class="grocery-remove-btn" data-action="dismiss-suggestion">${renderIcon('x')}</button>
+          </div>
+        `;
+      });
     }
 
     const groupOrder = [];
@@ -449,6 +464,36 @@ async function loadProductsView(preserveScroll = false) {
 
     appContent.innerHTML = html;
     if (preserveScroll) window.scrollTo(0, savedScroll);
+
+    appContent.querySelectorAll('[data-action="accept-suggestion"]').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        const row = e.target.closest('.attention-row');
+        const productId = row.dataset.productId;
+        try {
+          await api(`/products/${productId}`, {
+            method: 'PUT',
+            body: JSON.stringify({ interval_days: parseInt(btn.dataset.interval, 10) }),
+          });
+          showToast('Interval set.');
+          loadProductsView(true);
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+    });
+
+    appContent.querySelectorAll('[data-action="dismiss-suggestion"]').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        const row = e.target.closest('.attention-row');
+        const productId = row.dataset.productId;
+        try {
+          await api(`/products/${productId}/interval-suggestion/dismiss`, { method: 'POST' });
+          loadProductsView(true);
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+    });
 
     document.getElementById('edit-toggle').addEventListener('click', () => {
       _productsEditMode = !_productsEditMode;

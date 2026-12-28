@@ -76,3 +76,13 @@ def test_undo_route(client):
 def test_other_websites_cannot_read_the_api(client):
     response = client.get("/api/products", headers={"Origin": "https://example.com"})
     assert "access-control-allow-origin" not in response.headers
+
+
+@pytest.mark.parametrize("path", [
+    "/", "/api/health", "/static/manifest.json", "/static/fonts/jost.woff2", "/static/icons/icon-192.png",
+])
+def test_everything_loads_through_home_assistant(client, path):
+    """Home Assistant strips its prefix and sends it as X-Ingress-Path. That
+    used to make the font and icons a 404, so the page fell back to another font."""
+    response = client.get(path, headers={"X-Ingress-Path": "/api/hassio_ingress/token"})
+    assert response.status_code == 200

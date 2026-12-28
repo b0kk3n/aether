@@ -24,7 +24,8 @@
 - The keyboard no longer closes after each thing you add
 - Refreshing the page stays where you were, and a status that couldn't be saved goes back and tells you
 - Empty names and impossible intervals are refused. New categories go last instead of between the first ones
-- Other websites can no longer call the API from your browser
+- Opened through Home Assistant, fonts and icons would not have loaded
+- Websites you visit can no longer read the API through your browser
 
 ## 0.2.0
 

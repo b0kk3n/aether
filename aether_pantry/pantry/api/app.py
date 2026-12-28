@@ -48,6 +48,8 @@ class IngressMiddleware(BaseHTTPMiddleware):
         ingress_path = request.headers.get("x-ingress-path", "")
         if ingress_path:
             request.scope["root_path"] = ingress_path
+            # The path has to include root_path, or the static files give a 404
+            request.scope["path"] = ingress_path + request.scope["path"]
         return await call_next(request)
 
 
@@ -63,7 +65,7 @@ def create_app() -> FastAPI:
     app.add_middleware(IngressMiddleware)
 
     # No CORS headers on purpose: the UI is served from the same address, and
-    # the API has no login, so other websites shouldn't be able to call it.
+    # the API has no login, so other websites shouldn't be able to read it.
 
     @app.exception_handler(sqlite3.IntegrityError)
     async def handle_broken_reference(request: Request, exc: sqlite3.IntegrityError):

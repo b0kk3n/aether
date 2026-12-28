@@ -20,7 +20,7 @@ VERSION_FILES = [
     ("aether/__init__.py",    r'^__version__ = "[^"]*"',   '__version__ = "{version}"'),
 ]
 
-MANIFEST = "homeassistant/custom_components/aether/manifest.json"
+MANIFEST = "custom_components/aether/manifest.json"
 
 
 def set_version_in_text_file(path, pattern, replacement, version):

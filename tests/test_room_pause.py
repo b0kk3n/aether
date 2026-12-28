@@ -33,7 +33,7 @@ def _make_room_chore(category_id=MAINTAIN, interval_days=7):
 def _backdate_room_pause(room_id: str, days: int):
     with get_db() as conn:
         conn.execute(
-            "UPDATE rooms SET paused_at = datetime('now', ?) WHERE id = ?",
+            "UPDATE rooms SET paused_at = datetime('now', 'localtime', ?) WHERE id = ?",
             (f"-{days} days", room_id),
         )
 

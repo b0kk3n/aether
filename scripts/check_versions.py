@@ -34,7 +34,7 @@ def get_init_version():
 
 
 def get_manifest_version():
-    with open("homeassistant/custom_components/aether/manifest.json") as f:
+    with open("custom_components/aether/manifest.json") as f:
         return json.load(f)["version"]
 
 
@@ -53,7 +53,7 @@ def main():
         "config.yaml": get_config_version(),
         "pyproject.toml": get_pyproject_version(),
         "aether/__init__.py": get_init_version(),
-        "homeassistant/custom_components/aether/manifest.json": get_manifest_version(),
+        "custom_components/aether/manifest.json": get_manifest_version(),
     }
 
     print("Version check:")

@@ -12,24 +12,46 @@ you have, and keeps freshness scores so nothing gets forgotten.
 3. Aether is accessible from anywhere you can reach Home Assistant, including
    via Nabu Casa remote access.
 
-## Home Assistant sensors and services
+## Aether in Home Assistant dashboards and widgets
 
-Install the Aether custom component from the `homeassistant/custom_components/`
-folder in the repository to get HA sensors and services:
+The add-on is the app. A separate integration brings its data into Home
+Assistant, for dashboards, widgets and automations.
 
-**Sensors** (update every 5 minutes):
-- `sensor.aether_overdue_chores` — number of overdue chores
-- `sensor.aether_chores_due_soon` — chores due in the next 3 days
+### Install the integration
 
-Add this to your `configuration.yaml` to connect the component to the add-on:
+With [HACS](https://hacs.xyz):
 
-```yaml
-aether:
-  host: aether
-  port: 8099
-```
+1. In HACS, open the menu (⋮), choose **Custom repositories**, and add
+   `https://github.com/b0kk3n/aether` with type **Integration**.
+2. Download **Aether** and restart Home Assistant.
+3. Go to **Settings → Devices & services → Add integration** and pick
+   **Aether**. The address is filled in for you.
 
-**Services**:
+Without HACS, copy the `custom_components/aether` folder from the repository to
+`/config/custom_components/aether`, restart Home Assistant, and do step 3.
+
+If the address isn't found, use the host name shown on the add-on's page, with
+port 8099.
+
+### What you get
+
+Everything updates once a minute, and right after you tick a chore in Home
+Assistant.
+
+| Entity | What it shows |
+|---|---|
+| `sensor.aether_home_freshness` | Freshness of the whole home, in % |
+| `sensor.aether_<room>_freshness` | Freshness of one room, with its overdue count as an attribute |
+| `sensor.aether_overdue_chores` | Number of overdue chores |
+| `sensor.aether_chores_due_today` | Chores due today that aren't overdue yet |
+| `sensor.aether_chores_due_soon` | Chores due in the next 3 days, today included |
+| `sensor.aether_time_needed_today` | Minutes for everything overdue or due today |
+| `todo.aether_due_chores` | To-do list of everything overdue or due today |
+
+Ticking a chore in the to-do list completes it in Aether. Paused rooms are left
+out of the counts and the list.
+
+**Actions**:
 - `aether.complete_chore` — mark a chore complete by ID
 - `aether.what_now` — get suggestions for available time (fires an `aether_what_now` event)
 

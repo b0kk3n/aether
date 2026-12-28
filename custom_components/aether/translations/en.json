@@ -1,0 +1,20 @@
+{
+    "config": {
+        "step": {
+            "user": {
+                "title": "Connect to Aether",
+                "description": "The address is filled in for you if the Aether add-on is running. Otherwise, find the host name on the add-on's page in Home Assistant.",
+                "data": {
+                    "host": "Host",
+                    "port": "Port"
+                }
+            }
+        },
+        "error": {
+            "cannot_connect": "Aether didn't answer at this address. Check that the add-on is running and is version 0.8.0 or newer."
+        },
+        "abort": {
+            "cannot_connect": "Aether didn't answer. Check that the add-on is running and is version 0.8.0 or newer."
+        }
+    }
+}

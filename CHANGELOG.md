@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.0
+
+### Your data in Home Assistant
+
+- The Home Assistant integration is rebuilt. You now get freshness for the whole home and for every room, overdue chores, chores due today, chores due soon, and the time needed today. Home Assistant keeps long-term statistics for all of them, so dashboards can show trends from now on
+- New to-do list, `todo.aether_due_chores`, with everything overdue or due today. Ticking a chore there completes it in Aether. It works in the to-do card and in the to-do widgets of the iPhone and Android apps
+- Setup happens in Home Assistant's own screens and finds the add-on by itself. An existing `aether:` block in `configuration.yaml` is taken over automatically
+- The integration moved to `custom_components/` in the repository, so it can be installed and updated through HACS
+- New read-only endpoint `GET /api/v1/snapshot` with rooms, scores and due chores in one response. Its format is stable
+- Fixed: overdue counts ran 1 to 2 hours behind in the Netherlands, because they compared local time with UTC
+- Fixed: sensors showed 0 when Aether couldn't be reached. They now show as unavailable
+- Fixed: the setup guide gave a host name that doesn't exist, and left out a step, so the sensors never appeared
+- Removed the unused Fly.io files
+
 ## 0.7.1
 
 ### Fix: due dates inflated after vacation/room pause

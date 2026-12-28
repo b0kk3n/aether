@@ -236,13 +236,13 @@ SELECT
                      )
                  )
             THEN c.vacation_offset_days
-                 + (julianday('now') - julianday((SELECT started_at FROM vacation_state WHERE id = 1)))
+                 + (julianday('now', 'localtime') - julianday((SELECT started_at FROM vacation_state WHERE id = 1)))
             ELSE c.vacation_offset_days
         END
         +
         CASE
             WHEN c.room_id IS NOT NULL AND rm.is_paused = 1
-                THEN c.room_pause_offset_days + (julianday('now') - julianday(rm.paused_at))
+                THEN c.room_pause_offset_days + (julianday('now', 'localtime') - julianday(rm.paused_at))
             ELSE c.room_pause_offset_days
         END
     ) AS effective_paused_days
@@ -273,7 +273,7 @@ SELECT
                  )
              )
         THEN c.vacation_offset_days
-             + (julianday('now') - julianday((SELECT started_at FROM vacation_state WHERE id = 1)))
+             + (julianday('now', 'localtime') - julianday((SELECT started_at FROM vacation_state WHERE id = 1)))
         ELSE c.vacation_offset_days
     END AS effective_paused_days
 FROM chores c
@@ -332,7 +332,7 @@ def set_schema_version(conn: sqlite3.Connection, version: int):
 
 
 # Current schema version
-CURRENT_SCHEMA_VERSION = 6
+CURRENT_SCHEMA_VERSION = 7
 
 
 def migrate_db():
@@ -428,3 +428,11 @@ def migrate_db():
                 INSERT OR IGNORE INTO app_settings (id, household_name) VALUES (1, NULL);
             """)
             set_schema_version(conn, 6)
+
+        if current_version < 7:
+            # v7: chores_effective compared UTC "now" with timestamps that are
+            # stored in local time. Views are only created if missing, so
+            # existing databases need the corrected one swapped in here.
+            conn.executescript("DROP VIEW IF EXISTS chores_effective;")
+            conn.executescript(CHORES_EFFECTIVE_VIEW_SQL)
+            set_schema_version(conn, 7)

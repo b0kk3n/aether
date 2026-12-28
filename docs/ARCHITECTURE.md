@@ -138,6 +138,10 @@ aether/
 
 ## API Endpoints
 
+### Snapshot
+- `GET /api/v1/snapshot` - Everything a dashboard needs. The Home Assistant integration (`custom_components/aether`) reads only this. Fields may be added; renaming or removing one needs a new version
+
+
 ### Rooms
 - `GET /api/rooms` - List all rooms with freshness
 - `GET /api/rooms/{id}` - Get room with all chores
@@ -177,7 +181,6 @@ aether/
 - Push notifications for morning briefing
 - iPhone home screen widget
 - Google Calendar export for select reminders
-- Home Assistant integration
 
 ### Explicitly Out of Scope
 - General task management

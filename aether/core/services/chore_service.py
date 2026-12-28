@@ -241,7 +241,7 @@ class ChoreService:
                 SELECT * FROM chores_effective
                 WHERE room_id = ? AND is_active = 1
                 ORDER BY
-                    julianday(COALESCE(last_completed_at, created_at)) + interval_days + effective_paused_days - julianday('now'),
+                    julianday(COALESCE(last_completed_at, created_at)) + interval_days + effective_paused_days - julianday('now', 'localtime'),
                     interval_days
                 """,
                 (room_id,),
@@ -258,7 +258,7 @@ class ChoreService:
                 SELECT * FROM chores_effective
                 WHERE room_id IS NULL AND is_active = 1
                 ORDER BY
-                    julianday(COALESCE(last_completed_at, created_at)) + interval_days + effective_paused_days - julianday('now'),
+                    julianday(COALESCE(last_completed_at, created_at)) + interval_days + effective_paused_days - julianday('now', 'localtime'),
                     interval_days
                 """
             ).fetchall()
@@ -275,9 +275,9 @@ class ChoreService:
                 FROM chores_effective c
                 LEFT JOIN rooms r ON c.room_id = r.id
                 WHERE c.is_active = 1
-                AND julianday('now') - julianday(COALESCE(c.last_completed_at, c.created_at)) > c.interval_days + c.effective_paused_days
+                AND julianday('now', 'localtime') - julianday(COALESCE(c.last_completed_at, c.created_at)) > c.interval_days + c.effective_paused_days
                 ORDER BY
-                    julianday('now') - julianday(COALESCE(c.last_completed_at, c.created_at)) - c.interval_days - c.effective_paused_days DESC
+                    julianday('now', 'localtime') - julianday(COALESCE(c.last_completed_at, c.created_at)) - c.interval_days - c.effective_paused_days DESC
                 """
             ).fetchall()
 
@@ -293,8 +293,8 @@ class ChoreService:
                 FROM chores_effective c
                 LEFT JOIN rooms r ON c.room_id = r.id
                 WHERE c.is_active = 1
-                AND julianday(COALESCE(c.last_completed_at, c.created_at)) + c.interval_days + c.effective_paused_days - julianday('now') <= ?
-                AND julianday(COALESCE(c.last_completed_at, c.created_at)) + c.interval_days + c.effective_paused_days - julianday('now') > 0
+                AND julianday(COALESCE(c.last_completed_at, c.created_at)) + c.interval_days + c.effective_paused_days - julianday('now', 'localtime') <= ?
+                AND julianday(COALESCE(c.last_completed_at, c.created_at)) + c.interval_days + c.effective_paused_days - julianday('now', 'localtime') > 0
                 ORDER BY julianday(COALESCE(c.last_completed_at, c.created_at)) + c.interval_days + c.effective_paused_days
                 """,
                 (days,),
@@ -419,7 +419,7 @@ class ChoreService:
                     effective_paused_days - vacation_offset_days - room_pause_offset_days
                         AS total_live,
                     CASE WHEN room_id IS NOT NULL AND room_is_paused = 1
-                         THEN julianday('now') - julianday(
+                         THEN julianday('now', 'localtime') - julianday(
                              (SELECT paused_at FROM rooms WHERE id = chores_effective.room_id))
                          ELSE 0 END AS room_live
                 FROM chores_effective WHERE id = ?

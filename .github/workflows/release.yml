@@ -43,7 +43,7 @@ jobs:
             config.yaml \
             pyproject.toml \
             aether/__init__.py \
-            homeassistant/custom_components/aether/manifest.json \
+            custom_components/aether/manifest.json \
             CHANGELOG.md
           git commit -m "Release v${{ github.event.inputs.version }}: ${{ github.event.inputs.title }}"
           git tag "v${{ github.event.inputs.version }}"

@@ -37,6 +37,7 @@ from .models import (
     ChoreEligibility,
     AppSettings,
     AppSettingsUpdate,
+    Snapshot,
     is_vacation_eligible,
 )
 
@@ -50,6 +51,7 @@ from .services import (
     Prioritizer,
     VacationService,
     AppSettingsService,
+    SnapshotService,
 )
 
 __all__ = [
@@ -84,6 +86,7 @@ __all__ = [
     "ChoreEligibility",
     "AppSettings",
     "AppSettingsUpdate",
+    "Snapshot",
     "is_vacation_eligible",
     # Database
     "init_db",
@@ -98,4 +101,5 @@ __all__ = [
     "Prioritizer",
     "VacationService",
     "AppSettingsService",
+    "SnapshotService",
 ]

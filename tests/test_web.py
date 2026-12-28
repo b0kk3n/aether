@@ -39,3 +39,20 @@ def test_everything_loads_through_home_assistant(client, path):
     used to make the font and icons a 404, so the page fell back to another font."""
     response = client.get(path, headers={"X-Ingress-Path": "/api/hassio_ingress/token"})
     assert response.status_code == 200
+
+
+@pytest.mark.parametrize("headers,status", [
+    ({"Origin": "https://example.com"}, 403),
+    ({"Origin": "null"}, 403),
+    ({"Origin": "https://example.com", "Sec-Fetch-Site": "cross-site"}, 403),
+    ({}, 201),  # Home Assistant's server
+    ({"Origin": "http://testserver"}, 201),  # The app on its own port
+    ({"Origin": "https://ha.example", "X-Ingress-Path": "/api/hassio_ingress/token"}, 201),
+    ({"Origin": "https://home.example", "X-Forwarded-Host": "home.example"}, 201),
+    ({"Origin": "https://home.example", "Sec-Fetch-Site": "same-origin"}, 201),
+])
+def test_only_the_app_and_home_assistant_can_make_changes(client, headers, status):
+    """Starting a vacation needs no body, so a browser sends it from any
+    website without asking first."""
+    assert client.post("/api/vacation/start", headers=headers).status_code == status
+    assert client.get("/api/vacation").json()["is_active"] is (status == 201)

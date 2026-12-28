@@ -25,7 +25,7 @@
 - Refreshing the page stays where you were, and a status that couldn't be saved goes back and tells you
 - Empty names and impossible intervals are refused. New categories go last instead of between the first ones
 - Opened through Home Assistant, fonts and icons would not have loaded
-- Websites you visit can no longer read the API through your browser
+- Websites you visit can no longer read or change Pantry's data through your browser
 
 ## 0.2.0
 

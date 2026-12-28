@@ -181,6 +181,18 @@ def complete_chore(chore_id: str, request: CompleteRequest = CompleteRequest()):
     )
 
 
+@router.post("/{chore_id}/undo", response_model=ChoreStatus)
+def undo_chore(chore_id: str):
+    """Take back today's completion of a chore, restoring its due date and streak."""
+    try:
+        chore = ChoreService.undo_today(chore_id)
+    except ValueError as err:
+        raise HTTPException(status_code=409, detail=str(err))
+    if not chore:
+        raise HTTPException(status_code=404, detail="Chore not found")
+    return ChoreService.to_status(chore)
+
+
 @router.post("/{chore_id}/interval-feedback", status_code=204)
 def record_interval_feedback(chore_id: str, request: IntervalFeedbackRequest):
     """Record user feedback on whether the interval schedule was accurate."""

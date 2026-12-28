@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS categories (
     icon TEXT DEFAULT 'tag',
     sort_order INTEGER DEFAULT 0,
     is_vacation_pausable_default INTEGER NOT NULL DEFAULT 1,
+    round_order INTEGER,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 INSERT OR IGNORE INTO categories (id, name, icon, sort_order, is_vacation_pausable_default) VALUES
@@ -118,6 +119,7 @@ CREATE TABLE IF NOT EXISTS completion_logs (
     completed_at TEXT NOT NULL DEFAULT (datetime('now')),
     actual_minutes INTEGER,
     notes TEXT DEFAULT '',
+    previous_state TEXT,
     FOREIGN KEY (chore_id) REFERENCES chores(id) ON DELETE CASCADE
 );
 
@@ -192,6 +194,7 @@ CREATE TABLE IF NOT EXISTS categories (
     icon TEXT DEFAULT 'tag',
     sort_order INTEGER DEFAULT 0,
     is_vacation_pausable_default INTEGER NOT NULL DEFAULT 1,
+    round_order INTEGER,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 INSERT OR IGNORE INTO categories (id, name, icon, sort_order, is_vacation_pausable_default) VALUES
@@ -332,7 +335,7 @@ def set_schema_version(conn: sqlite3.Connection, version: int):
 
 
 # Current schema version
-CURRENT_SCHEMA_VERSION = 7
+CURRENT_SCHEMA_VERSION = 8
 
 
 def migrate_db():
@@ -436,3 +439,21 @@ def migrate_db():
             conn.executescript("DROP VIEW IF EXISTS chores_effective;")
             conn.executescript(CHORES_EFFECTIVE_VIEW_SQL)
             set_schema_version(conn, 7)
+
+        if current_version < 8:
+            # v8: undoing a completion, and ticking off a category room by room
+            # (round_order = its place on Home, NULL = not shown there)
+            try:
+                conn.execute("ALTER TABLE completion_logs ADD COLUMN previous_state TEXT")
+            except Exception:
+                pass  # Column may already exist on fresh DBs
+            try:
+                conn.execute("ALTER TABLE categories ADD COLUMN round_order INTEGER")
+            except Exception:
+                pass
+            for order, category_id in enumerate(("vacuum", "declutter", "mop")):
+                conn.execute(
+                    "UPDATE categories SET round_order = ? WHERE id = ?",
+                    (order, category_id),
+                )
+            set_schema_version(conn, 8)

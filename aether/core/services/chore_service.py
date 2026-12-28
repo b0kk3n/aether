@@ -1,6 +1,7 @@
 """Chore service - business logic for chores."""
 
-from datetime import datetime
+import json
+from datetime import date, datetime
 from typing import Optional
 import sqlite3
 
@@ -56,16 +57,23 @@ class ChoreService:
     @staticmethod
     def _row_to_chore_status(row: sqlite3.Row, room_name: Optional[str] = None) -> ChoreStatus:
         """Convert database row to ChoreStatus model."""
-        chore = ChoreService._row_to_chore(row)
+        return ChoreService.to_status(ChoreService._row_to_chore(row), room_name)
+
+    @staticmethod
+    def to_status(chore: Chore, room_name: Optional[str] = None) -> ChoreStatus:
+        """Convert a chore to its display status."""
         return ChoreStatus(
             id=chore.id,
             name=chore.name,
+            room_id=chore.room_id,
             room_name=room_name,
             priority=chore.priority,
             category=chore.category_name or "",
             category_id=chore.category_id,
             category_icon=chore.category_icon,
             days_until_due=chore.days_until_due,
+            due_in_days=chore.due_in_days,
+            done_today=chore.done_today,
             freshness_percent=chore.freshness_percent,
             is_overdue=chore.is_overdue,
             last_completed_at=chore.last_completed_at,
@@ -378,15 +386,6 @@ class ChoreService:
         log_id = generate_id()
 
         with get_db() as conn:
-            # Log the completion
-            conn.execute(
-                """
-                INSERT INTO completion_logs (id, chore_id, completed_at, actual_minutes, notes)
-                VALUES (?, ?, ?, ?, ?)
-                """,
-                (log_id, chore_id, now.isoformat(), actual_minutes, notes),
-            )
-
             # Calculate new streak
             new_streak = chore.streak
             if chore.last_completed_at:
@@ -429,6 +428,28 @@ class ChoreService:
             room_live = live["room_live"] or 0.0
             vacation_live = (live["total_live"] or 0.0) - room_live
 
+            # Log the completion, with what undo() needs to take it back
+            before = conn.execute(
+                """
+                SELECT last_completed_at, streak, vacation_offset_days, room_pause_offset_days
+                FROM chores WHERE id = ?
+                """,
+                (chore_id,),
+            ).fetchone()
+            previous_state = {
+                **dict(before),
+                "vacation_offset_set": -vacation_live,
+                "room_pause_offset_set": -room_live,
+            }
+            conn.execute(
+                """
+                INSERT INTO completion_logs
+                    (id, chore_id, completed_at, actual_minutes, notes, previous_state)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (log_id, chore_id, now.isoformat(), actual_minutes, notes, json.dumps(previous_state)),
+            )
+
             # Update chore
             conn.execute(
                 """
@@ -452,6 +473,57 @@ class ChoreService:
                     chore_id,
                 ),
             )
+
+        return ChoreService.get_by_id(chore_id)
+
+    @staticmethod
+    def undo_today(chore_id: str) -> Optional[Chore]:
+        """Take back a chore's latest completion, if it was today.
+
+        Due date, streak and count go back to what they were. Feedback given on
+        duration or interval stays, since that's about the chore itself.
+        Raises ValueError when there is nothing to undo.
+        """
+        if not ChoreService.get_by_id(chore_id):
+            return None
+
+        with get_db() as conn:
+            log = conn.execute(
+                """
+                SELECT id, completed_at, previous_state FROM completion_logs
+                WHERE chore_id = ? ORDER BY completed_at DESC LIMIT 1
+                """,
+                (chore_id,),
+            ).fetchone()
+            if not log or datetime.fromisoformat(log["completed_at"]).date() != date.today():
+                raise ValueError("This chore wasn't completed today")
+            if not log["previous_state"]:
+                raise ValueError("This was completed before Aether could undo")
+
+            before = json.loads(log["previous_state"])
+            # A vacation or room pause that ended since then added its days on
+            # top of the offset set at completion. Keep those days.
+            conn.execute(
+                """
+                UPDATE chores SET
+                    last_completed_at = ?,
+                    streak = ?,
+                    completion_count = MAX(0, completion_count - 1),
+                    vacation_offset_days = ? + (vacation_offset_days - ?),
+                    room_pause_offset_days = ? + (room_pause_offset_days - ?)
+                WHERE id = ?
+                """,
+                (
+                    before["last_completed_at"],
+                    before["streak"],
+                    before["vacation_offset_days"],
+                    before["vacation_offset_set"],
+                    before["room_pause_offset_days"],
+                    before["room_pause_offset_set"],
+                    chore_id,
+                ),
+            )
+            conn.execute("DELETE FROM completion_logs WHERE id = ?", (log["id"],))
 
         return ChoreService.get_by_id(chore_id)
 

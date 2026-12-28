@@ -97,6 +97,8 @@ class RoomWithFreshness(Room):
     freshness_percent: int = 100
     chore_count: int = 0
     overdue_count: int = 0
+    due_count: int = 0  # due today or earlier
+    late_count: int = 0  # due before today
 
 
 # =============================================================================
@@ -109,6 +111,7 @@ class CategoryBase(BaseModel):
     icon: str = "tag"
     sort_order: int = 0
     is_vacation_pausable_default: bool = True
+    room_by_room: bool = False  # offered on Home for ticking per room
 
 
 class CategoryCreate(CategoryBase):
@@ -122,6 +125,7 @@ class CategoryUpdate(BaseModel):
     icon: Optional[str] = None
     sort_order: Optional[int] = None
     is_vacation_pausable_default: Optional[bool] = None
+    room_by_room: Optional[bool] = None
 
 
 class Category(CategoryBase):
@@ -226,6 +230,16 @@ class Chore(ChoreBase):
         return (self.due_date - datetime.now()).days
 
     @property
+    def due_in_days(self) -> int:
+        """Calendar days until the due date (0 = today, negative = late)."""
+        return (self.due_date.date() - date.today()).days
+
+    @property
+    def done_today(self) -> bool:
+        """Whether this chore was last completed today."""
+        return bool(self.last_completed_at) and self.last_completed_at.date() == date.today()
+
+    @property
     def is_overdue(self) -> bool:
         """Check if chore is past due date."""
         return datetime.now() > self.due_date
@@ -295,12 +309,15 @@ class ChoreStatus(BaseModel):
     """Chore status for display."""
     id: str
     name: str
+    room_id: Optional[str] = None
     room_name: Optional[str]
     priority: Priority
     category: str  # category display name
     category_id: str
     category_icon: Optional[str] = None
     days_until_due: int
+    due_in_days: int  # calendar days: 0 = today, negative = late
+    done_today: bool
     freshness_percent: int
     is_overdue: bool
     last_completed_at: Optional[datetime]
@@ -415,6 +432,40 @@ class QuickCleanList(BaseModel):
     chores: list[ChoreStatus]
     total_minutes: int
     impact_summary: str  # e.g., "This will freshen up 3 rooms"
+
+
+class HomeRoom(BaseModel):
+    """A room on the Home screen."""
+    id: str
+    name: str
+    freshness_percent: int
+
+
+class RoundChore(ChoreStatus):
+    """A chore shown as a tile when ticking a category room by room."""
+    title: str  # the room, or the job itself where a room has several
+    subtitle: Optional[str] = None  # the room, when the title isn't it
+    vacuumed_today: bool = False  # mopping only: this room is ready for it
+
+
+class RoundCategory(BaseModel):
+    """One category that can be ticked off room by room."""
+    id: str
+    label: str
+    chores: list[RoundChore]
+
+
+class HomeOverview(BaseModel):
+    """Everything the Home screen shows."""
+    household_name: Optional[str]
+    vacation_active: bool
+    freshness_percent: int
+    minutes: int
+    jobs: list[ChoreStatus]  # due jobs that fit in the available minutes
+    longer_jobs: int  # due jobs that didn't fit
+    big_jobs: list[ChoreStatus]  # due jobs that need an afternoon
+    rounds: list[RoundCategory]
+    rooms: list[HomeRoom]  # the ones needing most, least fresh first
 
 
 # =============================================================================

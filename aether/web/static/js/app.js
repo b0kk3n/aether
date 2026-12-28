@@ -76,7 +76,7 @@ function renderIcon(key, extraClass = '') {
 
 // State
 let currentView = 'home';
-let currentRoomId = null;
+let currentId = null; // The open room, checklist, settings page or room-by-room category
 let currentChecklistId = null;
 let _editingChore = null; // Chore currently open in the edit form
 let _currentChecklistChoreIds = new Set(); // IDs of chores in the open checklist
@@ -90,229 +90,139 @@ const navItems = document.querySelectorAll('.nav-item');
 // Initialize
 document.addEventListener('DOMContentLoaded', () => {
   initNavigation();
-  initModal();
-  loadView('home');
+  initSwipe();
+  const place = readPlace();
+  loadView(place.view, place.id, 'replace');
 });
 
-// Modal Management
-function initModal() {
-  // Create modal overlay
-  const modalOverlay = document.createElement('div');
-  modalOverlay.id = 'modal-overlay';
-  modalOverlay.className = 'modal-overlay';
-  modalOverlay.innerHTML = `
-    <div class="modal-sheet" id="modal-sheet">
-      <div class="modal-handle"></div>
-      <div id="modal-content"></div>
-    </div>
-  `;
-  document.body.appendChild(modalOverlay);
+function esc(text) {
+  const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  return String(text ?? '').replace(/[&<>"']/g, ch => entities[ch]);
+}
 
-  // Close on overlay click
-  modalOverlay.addEventListener('click', (e) => {
-    if (e.target === modalOverlay) {
-      hideModal();
-    }
+// Navigation
+
+// The open place lives in the URL, so a refresh returns to it. Inside Home
+// Assistant a refresh drops our part of the URL, so it's also kept for a few
+// minutes in the browser tab.
+const PLACE_KEY = 'aether-place';
+const PLACE_MAX_AGE_MS = 10 * 60 * 1000;
+
+function readPlace() {
+  const match = location.hash.match(/^#(home|rooms|lists|settings)(?:\/([\w-]+))?$/);
+  if (match) return { view: match[1], id: match[2] || null };
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(PLACE_KEY));
+    if (saved && Date.now() - saved.at < PLACE_MAX_AGE_MS) return saved;
+  } catch (_) {
+    // Storage can be blocked - Home is a fine place to start
+  }
+  return { view: 'home', id: null };
+}
+
+function savePlace() {
+  try {
+    sessionStorage.setItem(PLACE_KEY, JSON.stringify({ view: currentView, id: currentId, at: Date.now() }));
+  } catch (_) {
+    // Not essential
+  }
+}
+
+function setPlace(view, id, historyMode) {
+  currentView = view;
+  currentId = id;
+  if (historyMode) {
+    history[`${historyMode}State`]({ view, id }, '', `#${view}${id ? '/' + id : ''}`);
+  }
+  savePlace();
+  navItems.forEach(item => {
+    const active = item.dataset.view === view;
+    item.classList.toggle('active', active);
+    if (active) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
   });
 }
 
-function showModal(content) {
-  const modalContent = document.getElementById('modal-content');
-  modalContent.innerHTML = content;
-  document.getElementById('modal-overlay').classList.add('visible');
-}
-
-function hideModal() {
-  document.getElementById('modal-overlay').classList.remove('visible');
-  pendingConfirmation = null;
-}
-
-function showDurationConfirmation(choreId, choreName, estimatedMinutes, onComplete) {
-  let adjustedMinutes = estimatedMinutes;
-
-  const content = `
-    <div class="modal-title">How long did that take?</div>
-    <div class="modal-subtitle">${choreName}</div>
-    <div class="duration-input-group">
-      <button class="duration-btn" onclick="adjustDuration(-5)">-</button>
-      <div class="duration-value" id="duration-display">${estimatedMinutes} <span>min</span></div>
-      <button class="duration-btn" onclick="adjustDuration(5)">+</button>
-    </div>
-    <div class="modal-buttons">
-      <button class="modal-btn modal-btn-primary" onclick="confirmDuration('${choreId}', true)">About right</button>
-      <button class="modal-btn modal-btn-secondary" onclick="confirmDuration('${choreId}', false)">Use adjusted time</button>
-      <button class="modal-btn modal-btn-tertiary" onclick="skipConfirmation()">Skip</button>
-    </div>
-  `;
-
-  pendingConfirmation = {
-    choreId,
-    type: 'duration',
-    estimatedMinutes,
-    adjustedMinutes: estimatedMinutes,
-    onComplete
-  };
-  showModal(content);
-}
-
-function adjustDuration(delta) {
-  if (!pendingConfirmation) return;
-
-  pendingConfirmation.adjustedMinutes = Math.max(1, pendingConfirmation.adjustedMinutes + delta);
-  document.getElementById('duration-display').innerHTML =
-    `${pendingConfirmation.adjustedMinutes} <span>min</span>`;
-}
-
-async function confirmDuration(choreId, wasAccurate) {
-  if (!pendingConfirmation) return;
-
-  try {
-    // If they adjusted the time, update the chore estimate
-    if (!wasAccurate && pendingConfirmation.adjustedMinutes !== pendingConfirmation.estimatedMinutes) {
-      await api(`/chores/${choreId}`, {
-        method: 'PUT',
-        body: JSON.stringify({ estimated_minutes: pendingConfirmation.adjustedMinutes })
-      });
-    }
-
-    // Record the duration feedback (already completed, just updating feedback)
-    // The completion already happened, so we just close and continue
-
-    const onComplete = pendingConfirmation.onComplete;
-    hideModal();
-
-    if (onComplete) onComplete();
-  } catch (err) {
-    console.error('Failed to update duration:', err);
-    hideModal();
-  }
-}
-
-function showIntervalConfirmation(choreId, choreName, currentInterval, suggestedInterval, context, onComplete) {
-  const content = `
-    <div class="modal-title">Adjust schedule?</div>
-    <div class="modal-subtitle">You did "${choreName}" ${context}.</div>
-    <div class="duration-input-group">
-      <button class="duration-btn" onclick="adjustInterval(-1)">-</button>
-      <div class="duration-value" id="interval-display">${suggestedInterval} <span>days</span></div>
-      <button class="duration-btn" onclick="adjustInterval(1)">+</button>
-    </div>
-    <div class="modal-buttons">
-      <button class="modal-btn modal-btn-primary" onclick="confirmInterval('${choreId}')">Change to this</button>
-      <button class="modal-btn modal-btn-tertiary" onclick="skipConfirmation()">Keep at ${currentInterval} days</button>
-    </div>
-  `;
-
-  pendingConfirmation = {
-    choreId,
-    type: 'interval',
-    suggestedInterval,
-    onComplete
-  };
-  showModal(content);
-}
-
-function adjustInterval(delta) {
-  if (!pendingConfirmation) return;
-
-  pendingConfirmation.suggestedInterval = Math.max(1, pendingConfirmation.suggestedInterval + delta);
-  document.getElementById('interval-display').innerHTML =
-    `${pendingConfirmation.suggestedInterval} <span>days</span>`;
-}
-
-async function confirmInterval(choreId) {
-  if (!pendingConfirmation) return;
-
-  try {
-    await api(`/chores/${choreId}`, {
-      method: 'PUT',
-      body: JSON.stringify({ interval_days: pendingConfirmation.suggestedInterval })
-    });
-
-    const onComplete = pendingConfirmation.onComplete;
-    hideModal();
-
-    if (onComplete) onComplete();
-  } catch (err) {
-    console.error('Failed to update interval:', err);
-    hideModal();
-  }
-}
-
-function skipConfirmation() {
-  const onComplete = pendingConfirmation?.onComplete;
-  hideModal();
-  if (onComplete) onComplete();
-}
-
-// Expose modal functions globally
-window.adjustDuration = adjustDuration;
-window.confirmDuration = confirmDuration;
-window.adjustInterval = adjustInterval;
-window.confirmInterval = confirmInterval;
-window.skipConfirmation = skipConfirmation;
-
-// Navigation
 function initNavigation() {
   navItems.forEach(item => {
     item.addEventListener('click', (e) => {
       e.preventDefault();
-      const view = item.dataset.view;
-      setActiveNav(view);
-      loadView(view);
+      loadView(item.dataset.view);
     });
   });
 
   // Handle back/forward
-  window.addEventListener('popstate', (e) => {
-    if (e.state) {
-      loadView(e.state.view, e.state.id, false);
+  window.addEventListener('popstate', () => {
+    const place = readPlace();
+    loadView(place.view, place.id, null);
+  });
+
+  // A phone can keep the app open in the background for days. Coming back
+  // to it, show today instead of the day it was left.
+  let hiddenAt = null;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      hiddenAt = Date.now();
+      savePlace();
+    } else if (hiddenAt && Date.now() - hiddenAt > 5 * 60 * 1000
+        && (currentView === 'home' || currentView === 'rooms')) {
+      refreshCurrentView();
     }
   });
 }
 
-function setActiveNav(view) {
-  navItems.forEach(item => {
-    item.classList.toggle('active', item.dataset.view === view);
-  });
-}
-
-function loadView(view, id = null, pushState = true) {
-  currentView = view;
-
-  if (pushState) {
-    history.pushState({ view, id }, '', `#${view}${id ? '/' + id : ''}`);
-  }
+// historyMode: 'push' for a new step, 'replace' for the first one, null when
+// the browser already moved (back/forward) or nothing moved (refresh).
+function loadView(view, id = null, historyMode = 'push') {
+  const moved = view !== currentView || id !== currentId;
+  setPlace(view, id, historyMode === 'push' && !moved ? null : historyMode);
+  if (moved) window.scrollTo(0, 0);
 
   switch (view) {
     case 'home':
-      loadHomeView();
-      break;
+      return loadHomeView();
     case 'rooms':
-      if (id) {
-        loadRoomDetail(id);
-      } else {
-        loadRoomsView();
-      }
-      break;
+      return id ? loadRoomDetail(id) : loadRoomsView();
     case 'lists':
-      if (id) {
-        loadChecklistDetail(id);
-      } else {
-        loadListsView();
-      }
-      break;
+      return id ? loadChecklistDetail(id) : loadListsView();
     case 'settings':
-      if (id === 'categories') {
-        loadSettingsCategoriesView();
-      } else if (id === 'chores') {
-        loadSettingsChoresView();
-      } else if (id === 'vacation-history') {
-        loadSettingsVacationHistoryView();
-      } else {
-        loadSettingsView();
-      }
-      break;
+      if (id === 'categories') return loadSettingsCategoriesView();
+      if (id === 'chores') return loadSettingsChoresView();
+      if (id === 'vacation-history') return loadSettingsVacationHistoryView();
+      return loadSettingsView();
+  }
+}
+
+function refreshCurrentView() {
+  return loadView(currentView, currentId, null);
+}
+
+// Fetch data and show it. The current screen stays up meanwhile; "Loading"
+// only appears when it takes long enough to notice. If another screen was
+// opened in the meantime, the late answer is dropped.
+let _loadCount = 0;
+
+async function showWhenLoaded(what, fetchData, render) {
+  const load = ++_loadCount;
+  const isCurrent = () => load === _loadCount;
+  const timer = setTimeout(() => {
+    if (isCurrent()) appContent.innerHTML = '<div class="loading">Loading</div>';
+  }, 400);
+
+  try {
+    const data = await fetchData();
+    if (isCurrent()) render(data);
+  } catch (err) {
+    console.error(`Could not load ${what}:`, err);
+    if (isCurrent()) {
+      appContent.innerHTML = `
+        <div class="empty-state">
+          <p>Couldn't load ${what}</p>
+          <button class="text-btn" onclick="refreshCurrentView()">Try again</button>
+        </div>`;
+    }
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -327,14 +237,16 @@ async function api(endpoint, options = {}) {
   });
 
   if (!response.ok) {
-    let detail = `API error: ${response.status}`;
+    let detail = null;
     try {
-      const body = await response.json();
-      if (body && body.detail) detail = body.detail;
+      detail = (await response.json()).detail;
     } catch (_) {
       // Response wasn't JSON - keep the generic message
     }
-    throw new Error(detail);
+    const error = new Error(typeof detail === 'string' ? detail : `API error: ${response.status}`);
+    // Refusals (4xx) come with a reason worth showing
+    error.reason = typeof detail === 'string' && response.status < 500 ? detail : null;
+    throw error;
   }
 
   if (response.status === 204) {
@@ -344,45 +256,53 @@ async function api(endpoint, options = {}) {
   return response.json();
 }
 
-// Freshness helpers
-function getFreshnessClass(percent) {
-  if (percent >= 70) return 'fresh';
-  if (percent >= 40) return 'aging';
-  if (percent >= 0) return 'due-soon';
-  return 'overdue';
-}
+// Short message at the bottom of the screen, for when something went wrong
+let _noticeTimer = null;
 
-function getProgressClass(percent) {
-  if (percent >= 70) return 'progress-fresh';
-  if (percent >= 40) return 'progress-aging';
-  if (percent >= 0) return 'progress-due-soon';
-  return 'progress-overdue';
-}
-
-function formatDueDate(daysUntilDue) {
-  if (daysUntilDue < -1) return `${Math.abs(daysUntilDue)} days overdue`;
-  if (daysUntilDue === -1) return '1 day overdue';
-  if (daysUntilDue === 0) return 'due today';
-  if (daysUntilDue === 1) return 'due tomorrow';
-  return `due in ${daysUntilDue} days`;
-}
-
-// Home View
-async function loadHomeView() {
-  appContent.innerHTML = '<div class="loading">Loading...</div>';
-
-  try {
-    const [briefing, vacationStatus] = await Promise.all([
-      api('/dashboard/briefing'),
-      api('/vacation'),
-    ]);
-    renderHomeView(briefing, vacationStatus);
-  } catch (err) {
-    appContent.innerHTML = `<div class="empty-state">
-      <div class="empty-state-icon">${ICON_SVGS.warning}</div>
-      <div class="empty-state-text">Could not load data</div>
-    </div>`;
+function showNotice(text) {
+  let notice = document.getElementById('notice');
+  if (!notice) {
+    notice = document.createElement('div');
+    notice.id = 'notice';
+    notice.className = 'notice';
+    notice.setAttribute('role', 'alert');
+    document.body.appendChild(notice);
   }
+  notice.textContent = text;
+  notice.classList.add('visible');
+  clearTimeout(_noticeTimer);
+  _noticeTimer = setTimeout(() => notice.classList.remove('visible'), 6000);
+}
+
+function showError(message, err) {
+  console.error(message, err);
+  const reason = err?.reason ? err.reason.replace(/\.?$/, '.') : 'Check your connection and try again.';
+  showNotice(`${message}. ${reason}`);
+}
+
+// Wording helpers
+function formatDue(days) {
+  if (days < -1) return `${-days} days late`;
+  if (days === -1) return '1 day late';
+  if (days === 0) return 'Due today';
+  if (days === 1) return 'Tomorrow';
+  return `In ${days} days`;
+}
+
+function renderDue(chore) {
+  const text = formatDue(chore.due_in_days);
+  return chore.due_in_days < 0 ? `<span class="late">${text}</span>` : text;
+}
+
+function formatMinutes(minutes) {
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.round(minutes / 30) / 2;
+  return hours === 1 ? '1 hour' : `${hours} hours`;
+}
+
+function countInWords(n) {
+  const words = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+  return words[n] || String(n);
 }
 
 function formatVacationDays(days) {
@@ -391,180 +311,414 @@ function formatVacationDays(days) {
   return whole === 1 ? '1 day' : `${whole} days`;
 }
 
-function renderVacationChip(status) {
-  if (!status || !status.is_active) return '';
-  return `<div class="vacation-chip">${ICON_SVGS.vacation} Vacation mode active</div>`;
+// Ticking off and undoing
+
+// One object per chore, shared by every place on screen that shows it, so a
+// tick in one place shows in all of them.
+const _chores = new Map();
+const _saving = new Set();
+
+function trackChore(chore) {
+  const known = _chores.get(chore.id);
+  if (!known) {
+    _chores.set(chore.id, chore);
+    return chore;
+  }
+  // A tap that is still being saved is newer than what the server sent
+  if (!_saving.has(chore.id)) Object.assign(known, chore);
+  return known;
 }
 
-function renderFreshnessRing(percent) {
-  const radius = 50;
-  const circumference = 2 * Math.PI * radius;
-  const offset = circumference * (1 - percent / 100);
-  const stateClass = getFreshnessClass(percent);
-  return `
-    <div class="freshness-ring">
-      <svg viewBox="0 0 120 120">
-        <circle class="freshness-ring-track" cx="60" cy="60" r="${radius}" fill="none"></circle>
-        <circle class="freshness-ring-arc ${stateClass}" cx="60" cy="60" r="${radius}" fill="none"
-          stroke-dasharray="${circumference}" stroke-dashoffset="${offset}" stroke-linecap="round"></circle>
-      </svg>
-      <div class="freshness-ring-label">
-        <div class="freshness-ring-percent">${percent}%</div>
-        <div class="freshness-ring-caption">fresh</div>
-      </div>
-    </div>
-  `;
+function paintCurrentView() {
+  if (currentView === 'home' && _home) renderHomeView();
+  else if (currentView === 'rooms' && currentId && _currentRoom?.id === currentId) renderRoomDetail();
 }
 
-function renderHomeView(briefing, vacationStatus) {
-  const hasSuggested = briefing.suggested_chores.length > 0;
-  const html = `
-    <div class="greeting">
-      <div class="greeting-text">${briefing.greeting}.</div>
-      ${renderVacationChip(vacationStatus)}
-    </div>
+// Shows the change at once and saves it in the background. A second tap while
+// the first is still saving is picked up when that one finishes.
+async function toggleChore(choreId, askFeedback = false) {
+  const chore = _chores.get(choreId);
+  if (!chore) return;
+  let saved = chore.done_today;
+  chore.done_today = !chore.done_today;
+  if (navigator.vibrate) navigator.vibrate(10);
+  paintCurrentView();
+  if (_saving.has(choreId)) return;
 
-    ${renderFreshnessRing(briefing.overall_freshness)}
-
-    ${hasSuggested ? `
-      <div class="section-header">
-        <span class="section-title">Suggested &middot; ${briefing.suggested_chores.length} &middot; ~${briefing.total_minutes} min</span>
-      </div>
-
-      <div id="chore-list">
-        ${briefing.suggested_chores.map(chore => renderChoreCard(chore)).join('')}
-      </div>
-    ` : `
-      <div class="empty-state">
-        <div class="empty-state-icon">${ICON_SVGS.check}</div>
-        <div class="empty-state-text">Your home is fresh</div>
-      </div>
-    `}
-
-    <div class="section-header">
-      <span class="section-title">I have&hellip;</span>
-    </div>
-
-    <div class="quick-time">
-      <button class="quick-time-btn" onclick="loadQuickClean(15)">15 min</button>
-      <button class="quick-time-btn" onclick="loadQuickClean(30)">30 min</button>
-      <button class="quick-time-btn" onclick="loadQuickClean(60)">60 min</button>
-    </div>
-  `;
-
-  appContent.innerHTML = html;
-  initSwipeGestures();
-}
-
-function renderChoreCard(chore) {
-  const statusClass = chore.is_overdue ? 'overdue' :
-    chore.days_until_due <= 0 ? 'due-soon' :
-    chore.days_until_due <= 3 ? 'aging' : 'fresh';
-
-  return `
-    <div class="card-swipe-container" data-chore-id="${chore.id}">
-      <div class="card-swipe-bg">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="20 6 9 17 4 12"></polyline>
-        </svg>
-      </div>
-      <div class="card-content">
-        <div class="chore-card">
-          <div class="chore-info">
-            <div class="chore-name">${chore.name}</div>
-            <div class="chore-meta">
-              <span>${chore.room_name || 'House-wide'}</span>
-              <span>·</span>
-              <span>${chore.estimated_minutes} min</span>
-              <span>·</span>
-              <span>${formatDueDate(chore.days_until_due)}</span>
-            </div>
-          </div>
-          <div class="chore-card-actions">
-            <button class="chore-edit-btn" onclick="openChoreEditor('${chore.id}'); event.stopPropagation();" ontouchstart="event.stopPropagation();" title="Edit chore">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path>
-              </svg>
-            </button>
-            <div class="chore-status ${statusClass}"></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-// Quick Clean
-async function loadQuickClean(minutes) {
-  appContent.innerHTML = '<div class="loading">Loading...</div>';
-
+  _saving.add(choreId);
+  const name = chore.title || chore.name;
+  let result = null;
   try {
-    const result = await api(`/dashboard/quick-clean?minutes=${minutes}`);
-    renderQuickClean(result, minutes);
+    while (chore.done_today !== saved) {
+      if (chore.done_today) {
+        result = await api(`/chores/${choreId}/complete`, { method: 'POST', keepalive: true });
+        saved = true;
+      } else {
+        const undone = await api(`/chores/${choreId}/undo`, { method: 'POST', keepalive: true });
+        // Still done if it was ticked twice today: then undo the other one too
+        saved = undone.done_today;
+        chore.due_in_days = undone.due_in_days;
+      }
+    }
   } catch (err) {
-    loadHomeView();
+    const undoing = saved;
+    chore.done_today = saved;
+    paintCurrentView();
+    showError(undoing ? `Couldn't undo ${name}` : `${name} wasn't saved, so it's not ticked`, err);
+    return;
+  } finally {
+    _saving.delete(choreId);
+  }
+
+  paintCurrentView();
+  refreshNumbersSoon();
+  if (askFeedback && chore.done_today && result) askAboutChore(result);
+}
+
+// After a tick only the scores are fetched again. The lists stay as they are,
+// so nothing moves under your finger.
+let _numbersTimer = null;
+
+function refreshNumbersSoon() {
+  clearTimeout(_numbersTimer);
+  _numbersTimer = setTimeout(async () => {
+    const load = _loadCount;
+    try {
+      if (currentView === 'home' && _home) {
+        const fresh = await api(`/dashboard/home?minutes=${_home.minutes}`);
+        if (load !== _loadCount) return;
+        Object.assign(_home, {
+          freshness_percent: fresh.freshness_percent,
+          rooms: fresh.rooms,
+          due_total: countDue(fresh),
+        });
+      } else if (currentView === 'rooms' && currentId) {
+        const room = await api(`/rooms/${currentId}`);
+        if (load !== _loadCount) return;
+        _currentRoom = room;
+      }
+      paintCurrentView();
+    } catch (err) {
+      // The tick itself was saved; the scores catch up on the next load
+      console.error('Could not refresh scores:', err);
+    }
+  }, 500);
+}
+
+// Now and then Aether asks whether its estimates are right
+function askAboutChore(result, onDone = () => {}) {
+  const { chore } = result;
+  const askDuration = () => {
+    if (result.ask_about_duration) {
+      showDurationConfirmation(chore.id, chore.name, chore.estimated_minutes, onDone);
+    } else {
+      onDone();
+    }
+  };
+  if (result.ask_about_interval) {
+    showIntervalConfirmation(
+      chore.id, chore.name, chore.interval_days,
+      result.suggested_interval, result.interval_context, askDuration
+    );
+  } else {
+    askDuration();
   }
 }
 
-function renderQuickClean(result, minutes) {
-  const html = `
-    <a href="#" class="back-btn" onclick="loadHomeView(); return false;">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <polyline points="15 18 9 12 15 6"></polyline>
-      </svg>
-      Back
-    </a>
+// Tick from a checklist
+async function completeChore(choreId) {
+  try {
+    const result = await api(`/chores/${choreId}/complete`, { method: 'POST', keepalive: true });
+    askAboutChore(result, refreshCurrentView);
+  } catch (err) {
+    showError("Couldn't save that tick", err);
+  }
+}
 
-    <div class="greeting">
-      <div class="greeting-text">${minutes} minutes.</div>
-      <div class="greeting-sub">${result.impact_summary}</div>
-    </div>
+// Swiping a row to the right ticks it off
+function initSwipe() {
+  let row = null;
+  let startX = 0;
+  let startY = 0;
+  let distance = 0;
+  let swiped = false;
 
-    ${result.chores.length > 0 ? `
-      <div id="chore-list">
-        ${(() => {
-          const grouped = {};
-          result.chores.forEach(chore => {
-            const cat = chore.category || 'other';
-            if (!grouped[cat]) grouped[cat] = [];
-            grouped[cat].push(chore);
-          });
-          return Object.entries(grouped).map(([cat, chores]) => `
-            ${chores.length > 1 ? `<div class="section-header"><span class="section-title">${cat}</span></div>` : ''}
-            ${chores.map(c => renderChoreCard(c)).join('')}
-          `).join('');
-        })()}
-      </div>
+  appContent.addEventListener('touchstart', (e) => {
+    row = e.touches.length === 1 ? e.target.closest('.row:not(.done)') : null;
+    swiped = false;
+    distance = 0;
+    if (!row) return;
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+  }, { passive: true });
 
-      <div class="caption mt-lg">
-        Total: ~${result.total_minutes} minutes
-      </div>
-    ` : `
-      <div class="empty-state">
-        <div class="empty-state-icon">${ICON_SVGS.check}</div>
-        <div class="empty-state-text">Nothing urgent right now</div>
-      </div>
-    `}
-  `;
+  appContent.addEventListener('touchmove', (e) => {
+    if (!row) return;
+    const dx = e.touches[0].clientX - startX;
+    const dy = e.touches[0].clientY - startY;
+    if (!swiped) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { row = null; return; }
+      if (dx < 10) return;
+      swiped = true;
+      row.classList.add('swiping');
+    }
+    distance = Math.min(Math.max(dx, 0), 120);
+    row.style.transform = `translateX(${distance}px)`;
+  }, { passive: true });
 
+  const end = (e) => {
+    if (!row) return;
+    row.classList.remove('swiping');
+    row.style.transform = '';
+    if (e.type === 'touchend' && distance > 80) toggleChore(row.dataset.choreId, true);
+    row = null;
+  };
+  appContent.addEventListener('touchend', end);
+  appContent.addEventListener('touchcancel', end);
+
+  // Don't let a swipe also count as a tap
+  appContent.addEventListener('click', (e) => {
+    if (swiped) {
+      e.preventDefault();
+      e.stopPropagation();
+      swiped = false;
+    }
+  }, true);
+}
+
+// Shared pieces
+
+// Replaces the screen, keeping keyboard focus on the same control
+function setContent(html) {
+  const key = document.activeElement?.dataset?.key;
   appContent.innerHTML = html;
-  initSwipeGestures();
+  if (key) appContent.querySelector(`[data-key="${key}"]`)?.focus({ preventScroll: true });
+}
+
+function renderRow(chore, showRoom = true) {
+  const meta = chore.done_today
+    ? 'Done, tap to undo'
+    : [
+      showRoom ? esc(chore.room_name || 'Whole house') : null,
+      formatMinutes(chore.estimated_minutes),
+      chore.due_in_days < 0 ? renderDue(chore) : renderDue(chore).toLowerCase(),
+    ].filter(Boolean).join(', ');
+  const toggle = `toggleChore('${chore.id}', true)`;
+  return `
+    <div class="row ${chore.done_today ? 'done' : ''}" data-chore-id="${chore.id}">
+      <button class="row-text" data-key="text-${chore.id}"
+        onclick="${chore.done_today ? toggle : `openChoreEditor('${chore.id}')`}"
+        aria-label="${chore.done_today ? 'Undo' : 'Edit'} ${esc(chore.name)}">
+        <span class="row-name">${esc(chore.name)}</span>
+        <span class="row-meta">${meta}</span>
+      </button>
+      <button class="tick" data-key="tick-${chore.id}" onclick="${toggle}"
+        aria-pressed="${chore.done_today}" aria-label="${esc(chore.name)} done">
+        <span class="tick-circle">${chore.done_today ? ICON_SVGS.check : ''}</span>
+      </button>
+    </div>
+  `;
+}
+
+function renderGauge(room, note = '') {
+  return `
+    <a href="#rooms/${room.id}" class="gauge" data-key="room-${room.id}"
+       onclick="loadView('rooms', '${room.id}'); return false;">
+      <span class="gauge-name">${esc(room.name)}</span>
+      <span class="gauge-value">${room.freshness_percent}%</span>
+      <span class="gauge-line"><span style="width: ${room.freshness_percent}%"></span></span>
+      ${note ? `<span class="gauge-note">${note}</span>` : ''}
+    </a>
+  `;
+}
+
+// Home View
+const TIME_CHOICES = [10, 20, 30, 60];
+const TIME_KEY = 'aether-minutes';
+const ROUND_HINTS = {
+  vacuum: "Tap each room you've vacuumed",
+  declutter: "Tap each room you've tidied",
+  mop: "Tap each room you've mopped",
+};
+
+let _home = null;
+let _choosingTime = false;
+
+function getAvailableMinutes() {
+  try {
+    const saved = Number(localStorage.getItem(TIME_KEY));
+    if (TIME_CHOICES.includes(saved)) return saved;
+  } catch (_) {
+    // Storage can be blocked - use the default
+  }
+  return 20;
+}
+
+function countDue(home) {
+  return home.longer_jobs + home.jobs.filter(c => c.due_in_days <= 0).length;
+}
+
+function loadHomeView() {
+  const minutes = getAvailableMinutes();
+  return showWhenLoaded('your home', () => api(`/dashboard/home?minutes=${minutes}`), (home) => {
+    home.due_total = countDue(home);
+    home.jobs = home.jobs.map(trackChore);
+    home.big_jobs = home.big_jobs.map(trackChore);
+    home.rounds.forEach(round => { round.chores = round.chores.map(trackChore); });
+    _home = home;
+    renderHomeView();
+  });
+}
+
+function toggleTimeChoice() {
+  _choosingTime = !_choosingTime;
+  renderHomeView();
+  window.scrollTo(0, 0);
+}
+
+function chooseTime(minutes) {
+  try {
+    localStorage.setItem(TIME_KEY, minutes);
+  } catch (_) {
+    // Then it only lasts until the next visit
+  }
+  _choosingTime = false;
+  loadHomeView();
+}
+
+// Opens a category to tick off room by room, or closes the open one
+function toggleRound(categoryId) {
+  setPlace('home', currentId === categoryId ? null : categoryId, 'replace');
+  renderHomeView();
+  if (currentId) {
+    document.getElementById('rounds').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+function renderHomeHeading(home) {
+  if (home.jobs.length === 0 && home.due_total === 0) return 'Nothing due today';
+  const time = `<button class="time-btn" data-key="time" aria-expanded="${_choosingTime}"
+    onclick="toggleTimeChoice()">${home.minutes} minutes</button>`;
+  if (home.jobs.length === 0) return `${time},<br>nothing that short`;
+  if (home.jobs.every(c => c.done_today)) return `${time},<br>all done`;
+  return `${time},<br>${countInWords(home.jobs.length)} ${home.jobs.length === 1 ? 'job' : 'jobs'}`;
+}
+
+function renderHomeSubtitle(home) {
+  const fresh = `our home is ${home.freshness_percent}% fresh`;
+  let text = `Y${fresh}`;
+  if (home.household_name) {
+    const hour = new Date().getHours();
+    const period = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
+    text = `Good ${period} ${esc(home.household_name)}, y${fresh}`;
+  }
+  return text + (home.vacation_active ? '. Vacation mode is on' : '');
+}
+
+function renderMoreDue(home) {
+  const more = home.due_total - home.jobs.filter(c => !c.done_today && c.due_in_days <= 0).length;
+  if (more <= 0) return '';
+  if (home.jobs.length > 0 && home.jobs.every(c => c.done_today)) {
+    return `<button class="text-btn" data-key="more" onclick="loadHomeView()">Show the next jobs</button>`;
+  }
+  const longest = TIME_CHOICES[TIME_CHOICES.length - 1];
+  const action = home.minutes < longest ? 'toggleTimeChoice()' : "loadView('rooms')";
+  return `<button class="text-btn" data-key="more" onclick="${action}">${more} more due</button>`;
+}
+
+function renderRounds(home) {
+  if (home.rounds.length === 0) return '';
+  const open = home.rounds.find(r => r.id === currentId);
+  const vacuumRound = home.rounds.find(r => r.id === 'vacuum');
+  const isVacuumed = chore => (vacuumRound
+    ? vacuumRound.chores.some(c => c.room_id === chore.room_id && c.done_today)
+    : chore.vacuumed_today);
+
+  return `
+    <section id="rounds" class="${open ? 'open' : ''}">
+      <h2>Room by room</h2>
+      <div class="tabs ${home.rounds.length === 4 ? 'by-two' : ''}">
+        ${home.rounds.map(round => {
+          const due = round.chores.filter(c => !c.done_today && c.due_in_days <= 0).length;
+          return `
+            <button class="tab ${round === open ? 'active' : ''}" data-key="round-${round.id}"
+              aria-expanded="${round === open}" onclick="toggleRound('${round.id}')">
+              <span class="tab-name">${esc(round.label)}</span>
+              <span class="tab-meta">${due ? `${due} due` : 'None due'}</span>
+            </button>`;
+        }).join('')}
+      </div>
+      ${open ? `
+        <p class="hint">${ROUND_HINTS[open.id] || "Tap each room you've done"}</p>
+        <div class="tiles">
+          ${open.chores.map(chore => renderTile(chore, open.id === 'mop' && isVacuumed(chore))).join('')}
+        </div>
+      ` : ''}
+    </section>
+  `;
+}
+
+function renderTile(chore, vacuumed) {
+  const where = chore.subtitle ? `${esc(chore.subtitle)}, ` : '';
+  const due = where && chore.due_in_days >= 0 ? renderDue(chore).toLowerCase() : renderDue(chore);
+  const meta = chore.done_today ? 'Done, tap to undo' : `${where}${due}${vacuumed ? ', vacuumed' : ''}`;
+  return `
+    <button class="tile ${chore.done_today ? 'done' : ''}" data-key="tile-${chore.id}"
+      aria-pressed="${chore.done_today}" onclick="toggleChore('${chore.id}')">
+      <span>
+        <span class="tile-name">${esc(chore.title)}</span>
+        <span class="tile-meta">${meta}</span>
+      </span>
+      ${chore.done_today ? ICON_SVGS.check : ''}
+    </button>
+  `;
+}
+
+function renderHomeView() {
+  const home = _home;
+  setContent(`
+    <h1>${renderHomeHeading(home)}</h1>
+    ${_choosingTime ? `
+      <div class="time-choices" role="group" aria-label="Time you have">
+        ${TIME_CHOICES.map(minutes => `
+          <button data-key="time-${minutes}" aria-pressed="${minutes === home.minutes}"
+            onclick="chooseTime(${minutes})">${minutes} min</button>
+        `).join('')}
+      </div>
+    ` : ''}
+    <p class="subtitle">${renderHomeSubtitle(home)}</p>
+
+    ${home.jobs.length ? `<div class="rows jobs">${home.jobs.map(c => renderRow(c)).join('')}</div>` : ''}
+    ${renderMoreDue(home)}
+
+    ${renderRounds(home)}
+
+    ${home.rooms.length ? `
+      <section>
+        <h2>Rooms to freshen up</h2>
+        <div class="gauges">${home.rooms.map(room => renderGauge(room)).join('')}</div>
+      </section>
+    ` : ''}
+
+    ${home.big_jobs.length ? `
+      <section>
+        <h2>When you have an afternoon</h2>
+        <div class="rows">${home.big_jobs.map(c => renderRow(c)).join('')}</div>
+      </section>
+    ` : ''}
+  `);
 }
 
 // Rooms View
 let _roomsEditMode = false;
 let _roomsCache = [];
 
-async function loadRoomsView() {
-  appContent.innerHTML = '<div class="loading">Loading...</div>';
-
-  try {
-    const rooms = await api('/rooms');
+function loadRoomsView() {
+  return showWhenLoaded('your rooms', () => api('/rooms'), (rooms) => {
     _roomsCache = rooms;
+    _roomsEditMode = false;
     renderRoomsView(rooms);
-  } catch (err) {
-    appContent.innerHTML = '<div class="empty-state">Could not load rooms</div>';
-  }
+  });
 }
 
 function toggleRoomsEditMode() {
@@ -572,49 +726,40 @@ function toggleRoomsEditMode() {
   renderRoomsView(_roomsCache);
 }
 
+function renderRoomNote(room) {
+  if (room.is_paused) return 'Paused';
+  if (room.late_count) return `<span class="late">${room.late_count} late</span>`;
+  if (room.due_count) return `${room.due_count} due today`;
+  return room.chore_count ? 'Nothing due' : 'No chores yet';
+}
+
 function renderRoomsView(rooms) {
-  const html = `
-    <div class="view-header">
-      <div class="greeting-text">Rooms</div>
-      <div style="display:flex;gap:var(--space-sm)">
-        <button class="icon-btn ${_roomsEditMode ? 'active' : ''}" onclick="toggleRoomsEditMode()" title="Reorder rooms">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path>
-          </svg>
-        </button>
-        <button class="icon-btn" onclick="showRoomForm(null)" title="Add room">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="12" y1="5" x2="12" y2="19"></line>
-            <line x1="5" y1="12" x2="19" y2="12"></line>
-          </svg>
-        </button>
-      </div>
+  setContent(`
+    <h1>Rooms</h1>
+    <div class="actions">
+      <button class="text-btn" data-key="add-room" onclick="showRoomForm(null)">Add a room</button>
+      ${rooms.length > 1 ? `
+        <button class="text-btn" data-key="reorder" onclick="toggleRoomsEditMode()">
+          ${_roomsEditMode ? 'Done' : 'Change the order'}
+        </button>` : ''}
     </div>
 
-    <div class="room-grid">
-      ${rooms.map((room, i) => `
-        <a href="#" class="room-card ${room.is_paused ? 'room-paused' : ''}"
-           onclick="${_roomsEditMode ? 'return false;' : `loadRoomDetail('${room.id}'); return false;`}">
-          ${room.is_paused ? `<div class="room-paused-badge">${ICON_SVGS.pause} Paused</div>` : ''}
-          <div class="room-icon">${renderIcon(room.icon)}</div>
-          <div class="room-name">${room.name}</div>
-          <div class="room-progress">
-            <div class="room-progress-bar ${getProgressClass(room.freshness_percent)}"
-                 style="width: ${room.freshness_percent}%"></div>
+    ${_roomsEditMode ? `
+      <div class="rows">
+        ${rooms.map((room, i) => `
+          <div class="row">
+            <span class="row-text"><span class="row-name">${esc(room.name)}</span></span>
+            <button class="icon-btn" data-key="up-${room.id}" ${i === 0 ? 'disabled' : ''}
+              onclick="moveRoom('${room.id}', -1)" aria-label="Move ${esc(room.name)} up">${ICON_SVGS.up}</button>
+            <button class="icon-btn" data-key="down-${room.id}" ${i === rooms.length - 1 ? 'disabled' : ''}
+              onclick="moveRoom('${room.id}', 1)" aria-label="Move ${esc(room.name)} down">${ICON_SVGS.down}</button>
           </div>
-          <div class="room-percent">${room.freshness_percent}% fresh</div>
-          ${_roomsEditMode ? `
-            <div class="room-reorder-controls">
-              <button class="icon-btn" ${i === 0 ? 'disabled' : ''} onclick="moveRoom('${room.id}', -1); event.preventDefault(); event.stopPropagation();">${ICON_SVGS.up}</button>
-              <button class="icon-btn" ${i === rooms.length - 1 ? 'disabled' : ''} onclick="moveRoom('${room.id}', 1); event.preventDefault(); event.stopPropagation();">${ICON_SVGS.down}</button>
-            </div>
-          ` : ''}
-        </a>
-      `).join('')}
-    </div>
-  `;
-
-  appContent.innerHTML = html;
+        `).join('')}
+      </div>
+    ` : `
+      <div class="gauges">${rooms.map(room => renderGauge(room, renderRoomNote(room))).join('')}</div>
+    `}
+  `);
 }
 
 async function moveRoom(roomId, direction) {
@@ -633,106 +778,56 @@ async function moveRoom(roomId, direction) {
       body: JSON.stringify(reordered.map(r => r.id)),
     });
   } catch (err) {
-    console.error('Failed to reorder rooms:', err);
+    showError("Couldn't save the new order", err);
     loadRoomsView();
   }
 }
 
 // Room Detail
-async function loadRoomDetail(roomId) {
-  currentRoomId = roomId;
-  appContent.innerHTML = '<div class="loading">Loading...</div>';
+let _roomGroups = [];
 
-  try {
-    const [room, chores] = await Promise.all([
-      api(`/rooms/${roomId}`),
-      api(`/rooms/${roomId}/chores`)
-    ]);
-    renderRoomDetail(room, chores);
-  } catch (err) {
-    appContent.innerHTML = '<div class="empty-state">Could not load room</div>';
-  }
+function loadRoomDetail(roomId) {
+  return showWhenLoaded('this room', () => Promise.all([
+    api(`/rooms/${roomId}`),
+    api(`/rooms/${roomId}/chores`),
+  ]), ([room, chores]) => {
+    _currentRoom = room;
+    const tracked = chores.map(trackChore);
+    const open = tracked.filter(c => !c.done_today);
+    // Grouped once, so a tick doesn't move the row away
+    _roomGroups = [
+      { title: 'To do now', chores: open.filter(c => c.due_in_days <= 0) },
+      { title: 'Coming up', chores: open.filter(c => c.due_in_days > 0 && c.due_in_days <= 3) },
+      { title: 'Later', chores: open.filter(c => c.due_in_days > 3) },
+      { title: 'Done today', chores: tracked.filter(c => c.done_today) },
+    ].filter(group => group.chores.length);
+    renderRoomDetail();
+  });
 }
 
-function renderRoomDetail(room, chores) {
-  _currentRoom = room;
-  const overdue = chores.filter(c => c.is_overdue);
-  const dueSoon = chores.filter(c => !c.is_overdue && c.days_until_due <= 3);
-  const allGood = chores.filter(c => !c.is_overdue && c.days_until_due > 3);
-
-  const html = `
-    <div class="view-header">
-      <a href="#" class="back-btn" onclick="loadRoomsView(); return false;">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="15 18 9 12 15 6"></polyline>
-        </svg>
-        ${room.name}
-      </a>
-      <div style="display:flex;gap:var(--space-sm)">
-        <button class="icon-btn" onclick="${room.is_paused ? `showUnpauseRoomModal('${room.id}')` : `showPauseRoomModal('${room.id}', '${room.name.replace(/'/g, "\\'")}')`}" title="${room.is_paused ? 'Unpause room' : 'Pause room'}">
-          ${room.is_paused ? ICON_SVGS.play : ICON_SVGS.pause}
-        </button>
-        <button class="icon-btn" onclick="showRoomForm(_currentRoom)" title="Edit room">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path>
-          </svg>
-        </button>
-        <button class="icon-btn" onclick="openChoreCreator('${room.id}')" title="Add chore">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="12" y1="5" x2="12" y2="19"></line>
-            <line x1="5" y1="12" x2="19" y2="12"></line>
-          </svg>
-        </button>
-      </div>
+function renderRoomDetail() {
+  const room = _currentRoom;
+  setContent(`
+    <a href="#rooms" class="back-link" data-key="back" onclick="loadView('rooms'); return false;">Rooms</a>
+    <h1>${esc(room.name)}</h1>
+    <p class="subtitle">${room.is_paused ? 'Paused, its chores are on hold' : `${room.freshness_percent}% fresh`}</p>
+    <div class="gauge-line"><span style="width: ${room.freshness_percent}%"></span></div>
+    <div class="actions">
+      <button class="text-btn" data-key="add-chore" onclick="openChoreCreator('${room.id}')">Add a chore</button>
+      <button class="text-btn" data-key="edit-room" onclick="showRoomForm(_currentRoom)">Edit room</button>
+      <button class="text-btn" data-key="pause-room"
+        onclick="${room.is_paused ? `showUnpauseRoomModal('${room.id}')` : `showPauseRoomModal('${room.id}')`}">
+        ${room.is_paused ? 'Unpause' : 'Pause'}
+      </button>
     </div>
 
-    ${room.is_paused ? `<div class="room-paused-badge mb-lg">${ICON_SVGS.pause} Paused &mdash; chores are frozen</div>` : ''}
-
-    <div class="room-progress" style="height: 8px; margin-bottom: var(--space-sm);">
-      <div class="room-progress-bar ${getProgressClass(room.freshness_percent)}"
-           style="width: ${room.freshness_percent}%"></div>
-    </div>
-    <div class="caption mb-lg">${room.freshness_percent}% fresh</div>
-
-    ${overdue.length > 0 ? `
-      <div class="section-header">
-        <span class="section-title">Needs attention</span>
-        <span class="section-link text-overdue">${overdue.length}</span>
-      </div>
-      <div id="chore-list-overdue">
-        ${overdue.map(chore => renderChoreCard(chore)).join('')}
-      </div>
-    ` : ''}
-
-    ${dueSoon.length > 0 ? `
-      <div class="section-header">
-        <span class="section-title">Coming up</span>
-      </div>
-      <div id="chore-list-soon">
-        ${dueSoon.map(chore => renderChoreCard(chore)).join('')}
-      </div>
-    ` : ''}
-
-    ${allGood.length > 0 ? `
-      <div class="section-header">
-        <span class="section-title">All good</span>
-        <span class="section-link">${allGood.length}</span>
-      </div>
-      <div id="chore-list-good">
-        ${allGood.map(chore => renderChoreCard(chore)).join('')}
-      </div>
-    ` : ''}
-
-    ${chores.length === 0 ? `
-      <div class="empty-state">
-        <div class="empty-state-icon">${ICON_SVGS.check}</div>
-        <div class="empty-state-text">No chores for this room</div>
-      </div>
-    ` : ''}
-  `;
-
-  appContent.innerHTML = html;
-  initSwipeGestures();
+    ${_roomGroups.map(group => `
+      <section>
+        <h2>${group.title}</h2>
+        <div class="rows">${group.chores.map(c => renderRow(c, false)).join('')}</div>
+      </section>
+    `).join('') || '<div class="empty-state"><p>No chores in this room yet</p></div>'}
+  `);
 }
 
 // Room Management (Create / Edit / Delete / Pause)
@@ -816,7 +911,7 @@ async function submitRoomForm(roomId, isEdit) {
 
   if (!name) {
     const nameInput = document.getElementById('room-form-name');
-    if (nameInput) { nameInput.focus(); nameInput.style.borderColor = 'var(--overdue)'; }
+    if (nameInput) { nameInput.focus(); nameInput.style.borderColor = 'var(--late)'; }
     return;
   }
 
@@ -830,9 +925,9 @@ async function submitRoomForm(roomId, isEdit) {
       });
     }
     dismissRoomForm();
-    loadRoomsView();
+    refreshCurrentView();
   } catch (err) {
-    console.error('Failed to save room:', err);
+    showError("Couldn't save room", err);
   }
 }
 
@@ -844,7 +939,7 @@ function confirmDeleteRoom() {
   sheet.innerHTML = `
     <div class="modal-handle"></div>
     <div class="modal-title">Delete room?</div>
-    <div class="modal-subtitle">"${name}" will be removed. Its chores will become house-wide.</div>
+    <div class="modal-subtitle">"${name}" will be removed. Its chores stay, for the whole house.</div>
     <div class="modal-buttons">
       <button class="modal-btn modal-btn-primary chore-delete-btn" onclick="deleteRoomConfirmed()">
         Yes, delete
@@ -862,7 +957,7 @@ async function deleteRoomConfirmed() {
   try {
     await api(`/rooms/${roomId}`, { method: 'DELETE' });
     dismissRoomForm();
-    loadRoomsView();
+    loadView('rooms');
   } catch (err) {
     const sheet = document.getElementById('room-form-sheet');
     if (sheet) {
@@ -887,7 +982,7 @@ function dismissRoomForm() {
   setTimeout(() => { overlay.remove(); sheet.remove(); }, 300);
 }
 
-function showPauseRoomModal(roomId, roomName) {
+function showPauseRoomModal(roomId) {
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
   overlay.id = 'room-pause-modal-overlay';
@@ -897,7 +992,7 @@ function showPauseRoomModal(roomId, roomName) {
   sheet.id = 'room-pause-modal-sheet';
   sheet.innerHTML = `
     <div class="modal-handle"></div>
-    <div class="modal-title">Pause ${roomName}?</div>
+    <div class="modal-title">Pause ${esc(_currentRoom.name)}?</div>
     <div class="modal-subtitle">All chores in this room will stop counting down until you unpause it &mdash; useful while remodeling.</div>
     <div class="modal-buttons">
       <button class="modal-btn modal-btn-primary" onclick="confirmPauseRoom('${roomId}')">Pause room</button>
@@ -921,7 +1016,7 @@ async function confirmPauseRoom(roomId) {
     await api(`/rooms/${roomId}/pause`, { method: 'POST' });
     loadRoomDetail(roomId);
   } catch (err) {
-    console.error('Failed to pause room:', err);
+    showError("Couldn't pause room", err);
   }
 }
 
@@ -959,7 +1054,7 @@ async function confirmUnpauseRoom(roomId) {
     await api(`/rooms/${roomId}/unpause`, { method: 'POST' });
     loadRoomDetail(roomId);
   } catch (err) {
-    console.error('Failed to unpause room:', err);
+    showError("Couldn't unpause room", err);
   }
 }
 
@@ -973,21 +1068,14 @@ function dismissRoomPauseModal() {
 }
 
 // Lists View
-async function loadListsView() {
-  appContent.innerHTML = '<div class="loading">Loading...</div>';
-
-  try {
-    const lists = await api('/checklists');
-    renderListsView(lists);
-  } catch (err) {
-    appContent.innerHTML = '<div class="empty-state">Could not load checklists</div>';
-  }
+function loadListsView() {
+  return showWhenLoaded('your lists', () => api('/checklists'), renderListsView);
 }
 
 function renderListsView(lists) {
   const html = `
     <div class="view-header">
-      <div class="greeting-text">Checklists</div>
+      <h1>Lists</h1>
       <button class="icon-btn" onclick="showCreateChecklistForm()" title="New checklist">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <line x1="12" y1="5" x2="12" y2="19"></line>
@@ -1002,10 +1090,10 @@ function renderListsView(lists) {
       if (list.remaining_minutes > 0) statParts.push(`~${list.remaining_minutes} min to complete`);
       return `
       <a href="#" class="card" style="display: block; margin-bottom: var(--space-md); text-decoration: none; color: inherit;"
-         onclick="loadChecklistDetail('${list.id}'); return false;">
+         onclick="loadView('lists', '${list.id}'); return false;">
         <div class="title">${renderIcon(list.icon)} ${list.name}</div>
         ${list.description ? `<div class="caption mt-sm">${list.description}</div>` : ''}
-        ${statParts.length > 0 ? `<div class="caption mt-sm" style="color:var(--text-tertiary)">${statParts.join(' · ')}</div>` : ''}
+        ${statParts.length > 0 ? `<div class="caption mt-sm" style="color:var(--muted)">${statParts.join(' · ')}</div>` : ''}
       </a>
     `}).join('') : `
       <div class="empty-state">
@@ -1019,16 +1107,9 @@ function renderListsView(lists) {
 }
 
 // Checklist Detail
-async function loadChecklistDetail(checklistId) {
+function loadChecklistDetail(checklistId) {
   currentChecklistId = checklistId;
-  appContent.innerHTML = '<div class="loading">Loading...</div>';
-
-  try {
-    const checklist = await api(`/checklists/${checklistId}`);
-    renderChecklistDetail(checklist);
-  } catch (err) {
-    appContent.innerHTML = '<div class="empty-state">Could not load checklist</div>';
-  }
+  return showWhenLoaded('this list', () => api(`/checklists/${checklistId}`), renderChecklistDetail);
 }
 
 function renderChecklistDetail(checklist) {
@@ -1038,11 +1119,11 @@ function renderChecklistDetail(checklist) {
 
   const html = `
     <div class="view-header">
-      <a href="#" class="back-btn" onclick="loadListsView(); return false;">
+      <a href="#" class="back-btn" onclick="loadView('lists'); return false;">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="15 18 9 12 15 6"></polyline>
         </svg>
-        Checklists
+        Lists
       </a>
       <div style="display:flex;gap:var(--space-sm)">
         <button class="icon-btn" onclick="showEditChecklistForm(_currentChecklist)" title="Edit checklist">
@@ -1057,7 +1138,7 @@ function renderChecklistDetail(checklist) {
             <line x1="5" y1="12" x2="19" y2="12"></line>
           </svg>
         </button>
-        <button class="icon-btn" onclick="deleteChecklist(_currentChecklist.id, _currentChecklist.name)" title="Delete checklist" style="color:var(--overdue)">
+        <button class="icon-btn" onclick="deleteChecklist(_currentChecklist.id, _currentChecklist.name)" title="Delete checklist" style="color:var(--late)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="3 6 5 6 21 6"></polyline>
             <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
@@ -1098,7 +1179,7 @@ function renderChecklistDetail(checklist) {
             <div class="checklist-item-info">
               <div class="checklist-item-name">${chore.name}</div>
               <div class="checklist-item-meta">
-                ${chore.room_name || 'House-wide'} · ${formatDueDate(chore.days_until_due)}
+                ${chore.room_name || 'Whole house'} · ${formatDue(chore.due_in_days).toLowerCase()}
               </div>
             </div>
             <button class="checklist-remove-btn" onclick="removeChoreFromChecklist('${chore.id}')" title="Remove from list">
@@ -1114,179 +1195,6 @@ function renderChecklistDetail(checklist) {
   `;
 
   appContent.innerHTML = html;
-}
-
-// Swipe Gestures
-function initSwipeGestures() {
-  const cards = document.querySelectorAll('.card-swipe-container');
-
-  cards.forEach(container => {
-    const content = container.querySelector('.card-content');
-    const bg = container.querySelector('.card-swipe-bg');
-    let startX = 0;
-    let currentX = 0;
-    let isDragging = false;
-
-    content.addEventListener('touchstart', (e) => {
-      startX = e.touches[0].clientX;
-      isDragging = true;
-      content.classList.add('swiping');
-    }, { passive: true });
-
-    content.addEventListener('touchmove', (e) => {
-      if (!isDragging) return;
-
-      currentX = e.touches[0].clientX - startX;
-
-      // Only allow right swipe
-      if (currentX < 0) currentX = 0;
-      if (currentX > 150) currentX = 150;
-
-      content.style.transform = `translateX(${currentX}px)`;
-      bg.classList.toggle('visible', currentX > 30);
-    }, { passive: true });
-
-    content.addEventListener('touchend', () => {
-      isDragging = false;
-      content.classList.remove('swiping');
-
-      if (currentX > 80) {
-        // Complete the chore
-        const choreId = container.dataset.choreId;
-        completeChoreWithAnimation(container, choreId);
-      } else {
-        // Snap back
-        content.style.transform = 'translateX(0)';
-        bg.classList.remove('visible');
-      }
-
-      currentX = 0;
-    });
-  });
-}
-
-// Complete Chore (non-swipe, e.g., from checklists)
-async function completeChore(choreId) {
-  try {
-    const result = await api(`/chores/${choreId}/complete`, { method: 'POST' });
-
-    // Refresh view function
-    const refreshView = () => {
-      if (currentView === 'home') {
-        loadHomeView();
-      } else if (currentView === 'rooms' && currentRoomId) {
-        loadRoomDetail(currentRoomId);
-      } else if (currentView === 'lists' && currentChecklistId) {
-        loadChecklistDetail(currentChecklistId);
-      }
-    };
-
-    // Check if we need to show confirmations
-    if (result.ask_about_interval) {
-      showIntervalConfirmation(
-        choreId,
-        result.chore.name,
-        result.chore.interval_days,
-        result.suggested_interval,
-        result.interval_context,
-        () => {
-          if (result.ask_about_duration) {
-            showDurationConfirmation(choreId, result.chore.name, result.chore.estimated_minutes, refreshView);
-          } else {
-            refreshView();
-          }
-        }
-      );
-    } else if (result.ask_about_duration) {
-      showDurationConfirmation(choreId, result.chore.name, result.chore.estimated_minutes, refreshView);
-    } else {
-      refreshView();
-    }
-  } catch (err) {
-    console.error('Failed to complete chore:', err);
-  }
-}
-
-async function completeChoreWithAnimation(container, choreId) {
-  const content = container.querySelector('.card-content');
-
-  // Trigger haptic feedback if available
-  if (navigator.vibrate) {
-    navigator.vibrate(10);
-  }
-
-  // Add completion animation class
-  container.classList.add('card-completing');
-
-  try {
-    const result = await api(`/chores/${choreId}/complete`, { method: 'POST' });
-
-    // Show streak badge if applicable
-    if (result.chore.streak > 1) {
-      const badge = document.createElement('div');
-      badge.className = 'streak-badge';
-      badge.textContent = `${result.chore.streak}×`;
-      content.appendChild(badge);
-
-      setTimeout(() => badge.classList.add('visible'), 50);
-    }
-
-    // Remove card after animation
-    setTimeout(() => {
-      container.remove();
-
-      // Define what to do after any confirmation flow
-      const afterConfirmation = () => {
-        // Check if list is now empty
-        const choreList = document.getElementById('chore-list');
-        if (choreList && choreList.children.length === 0) {
-          // Refresh the view
-          if (currentView === 'home') {
-            loadHomeView();
-          }
-        }
-      };
-
-      // Check if we need to show interval confirmation first (takes priority)
-      if (result.ask_about_interval) {
-        showIntervalConfirmation(
-          choreId,
-          result.chore.name,
-          result.chore.interval_days,
-          result.suggested_interval,
-          result.interval_context,
-          () => {
-            // After interval confirmation, check for duration
-            if (result.ask_about_duration) {
-              showDurationConfirmation(
-                choreId,
-                result.chore.name,
-                result.chore.estimated_minutes,
-                afterConfirmation
-              );
-            } else {
-              afterConfirmation();
-            }
-          }
-        );
-      } else if (result.ask_about_duration) {
-        // Only duration confirmation needed
-        showDurationConfirmation(
-          choreId,
-          result.chore.name,
-          result.chore.estimated_minutes,
-          afterConfirmation
-        );
-      } else {
-        afterConfirmation();
-      }
-    }, 400);
-
-  } catch (err) {
-    console.error('Failed to complete chore:', err);
-    container.classList.remove('card-completing');
-    content.style.transform = 'translateX(0)';
-  }
 }
 
 // Duration Confirmation Modal
@@ -1394,7 +1302,7 @@ async function confirmDuration(choreId, accurate, actualMinutes = null) {
       body: JSON.stringify(body),
     });
   } catch (err) {
-    console.error('Failed to record duration feedback:', err);
+    showError("Couldn't record duration feedback", err);
   }
 }
 
@@ -1534,7 +1442,7 @@ async function confirmInterval(choreId, accurate, actualDays = null) {
       body: JSON.stringify(body),
     });
   } catch (err) {
-    console.error('Failed to record interval feedback:', err);
+    showError("Couldn't record interval feedback", err);
   }
 }
 
@@ -1564,7 +1472,7 @@ async function showStartVacationModal() {
   try {
     eligibility = await api('/vacation/eligibility');
   } catch (err) {
-    console.error('Failed to load vacation eligibility:', err);
+    showError("Couldn't load vacation eligibility", err);
   }
   const willPause = eligibility.filter(c => c.vacation_eligible).length;
   const wontPause = eligibility.length - willPause;
@@ -1604,7 +1512,7 @@ async function confirmStartVacation() {
     await api('/vacation/start', { method: 'POST' });
     refreshCurrentView();
   } catch (err) {
-    console.error('Failed to start vacation mode:', err);
+    showError("Couldn't start vacation mode", err);
   }
 }
 
@@ -1653,7 +1561,7 @@ async function confirmEndVacation() {
       refreshCurrentView();
     }
   } catch (err) {
-    console.error('Failed to end vacation mode:', err);
+    showError("Couldn't end vacation mode", err);
     dismissVacationModal();
   }
 }
@@ -1669,24 +1577,16 @@ function dismissVacationModal() {
 
 // Settings
 
-async function loadSettingsView() {
-  appContent.innerHTML = '<div class="loading">Loading...</div>';
-  try {
-    const [status, appSettings] = await Promise.all([
-      api('/vacation'),
-      api('/settings'),
-    ]);
-    renderSettingsView(status, appSettings);
-  } catch (err) {
-    appContent.innerHTML = '<div class="empty-state">Could not load settings</div>';
-  }
+function loadSettingsView() {
+  return showWhenLoaded('settings', () => Promise.all([
+    api('/vacation'),
+    api('/settings'),
+  ]), ([status, appSettings]) => renderSettingsView(status, appSettings));
 }
 
 function renderSettingsView(status, appSettings) {
   const html = `
-    <div class="greeting">
-      <div class="greeting-text">Settings</div>
-    </div>
+    <h1>Settings</h1>
 
     <div class="section-header">
       <span class="section-title">Personalize</span>
@@ -1745,18 +1645,12 @@ async function saveHouseholdName() {
       body: JSON.stringify({ household_name: name || null }),
     });
   } catch (err) {
-    console.error('Failed to save name:', err);
+    showError("Couldn't save name", err);
   }
 }
 
-async function loadSettingsVacationHistoryView() {
-  appContent.innerHTML = '<div class="loading">Loading...</div>';
-  try {
-    const entries = await api('/vacation/history');
-    renderSettingsVacationHistoryView(entries);
-  } catch (err) {
-    appContent.innerHTML = '<div class="empty-state">Could not load vacation history</div>';
-  }
+function loadSettingsVacationHistoryView() {
+  return showWhenLoaded('vacation history', () => api('/vacation/history'), renderSettingsVacationHistoryView);
 }
 
 function formatVacationDate(iso) {
@@ -1799,15 +1693,11 @@ let _selectedCategoryIcon = 'tag';
 let _categoriesCache = [];
 let _currentCategory = null;
 
-async function loadSettingsCategoriesView() {
-  appContent.innerHTML = '<div class="loading">Loading...</div>';
-  try {
-    const categories = await api('/categories');
+function loadSettingsCategoriesView() {
+  return showWhenLoaded('categories', () => api('/categories'), (categories) => {
     _categoriesCache = categories;
     renderSettingsCategoriesView(categories);
-  } catch (err) {
-    appContent.innerHTML = '<div class="empty-state">Could not load categories</div>';
-  }
+  });
 }
 
 function renderSettingsCategoriesView(categories) {
@@ -1826,7 +1716,7 @@ function renderSettingsCategoriesView(categories) {
         </svg>
       </button>
     </div>
-    <div class="caption mb-lg">Whether a category pauses by default during vacation mode.</div>
+    <div class="caption mb-lg">The switch decides whether a category pauses during vacation mode. Edit a category to tick it off room by room on Home.</div>
 
     ${categories.map((cat, i) => `
       <div class="category-row">
@@ -1862,7 +1752,7 @@ async function toggleCategoryPausable(categoryId, checked) {
     const cat = _categoriesCache.find(c => c.id === categoryId);
     if (cat) cat.is_vacation_pausable_default = checked;
   } catch (err) {
-    console.error('Failed to update category:', err);
+    showError("Couldn't update category", err);
     loadSettingsCategoriesView();
   }
 }
@@ -1883,7 +1773,7 @@ async function moveCategory(categoryId, direction) {
       body: JSON.stringify(reordered.map(c => c.id)),
     });
   } catch (err) {
-    console.error('Failed to reorder categories:', err);
+    showError("Couldn't reorder categories", err);
     loadSettingsCategoriesView();
   }
 }
@@ -1933,6 +1823,16 @@ function showCategoryForm(category) {
       </label>
     </div>
 
+    <div class="form-group">
+      <label class="form-label" style="display:flex;align-items:center;justify-content:space-between;">
+        Tick off room by room on Home
+        <label class="switch">
+          <input type="checkbox" id="category-form-rounds" ${category?.room_by_room ? 'checked' : ''}>
+          <span class="switch-track"></span>
+        </label>
+      </label>
+    </div>
+
     <div class="modal-buttons" style="margin-top: var(--space-lg);">
       <button class="modal-btn modal-btn-primary" onclick="submitCategoryForm('${category ? category.id : ''}', ${isEdit})">
         ${isEdit ? 'Save changes' : 'Add category'}
@@ -1977,11 +1877,17 @@ async function submitCategoryForm(categoryId, isEdit) {
 
   if (!name) {
     const nameInput = document.getElementById('category-form-name');
-    if (nameInput) { nameInput.focus(); nameInput.style.borderColor = 'var(--overdue)'; }
+    if (nameInput) { nameInput.focus(); nameInput.style.borderColor = 'var(--late)'; }
     return;
   }
 
-  const body = { name, icon: _selectedCategoryIcon, is_vacation_pausable_default: pausable };
+  const roomByRoom = document.getElementById('category-form-rounds')?.checked ?? false;
+  const body = {
+    name,
+    icon: _selectedCategoryIcon,
+    is_vacation_pausable_default: pausable,
+    room_by_room: roomByRoom,
+  };
 
   try {
     if (isEdit) {
@@ -1992,7 +1898,7 @@ async function submitCategoryForm(categoryId, isEdit) {
     dismissCategoryForm();
     loadSettingsCategoriesView();
   } catch (err) {
-    console.error('Failed to save category:', err);
+    showError("Couldn't save category", err);
   }
 }
 
@@ -2051,22 +1957,16 @@ function dismissCategoryForm() {
 
 let _settingsChoresFilters = { room_id: '', category_id: '' };
 
-async function loadSettingsChoresView() {
-  appContent.innerHTML = '<div class="loading">Loading...</div>';
-  try {
-    const params = new URLSearchParams({ active_only: 'true' });
-    if (_settingsChoresFilters.room_id) params.set('room_id', _settingsChoresFilters.room_id);
-    if (_settingsChoresFilters.category_id) params.set('category_id', _settingsChoresFilters.category_id);
+function loadSettingsChoresView() {
+  const params = new URLSearchParams({ active_only: 'true' });
+  if (_settingsChoresFilters.room_id) params.set('room_id', _settingsChoresFilters.room_id);
+  if (_settingsChoresFilters.category_id) params.set('category_id', _settingsChoresFilters.category_id);
 
-    const [chores, rooms, categories] = await Promise.all([
-      api(`/chores?${params}`),
-      api('/rooms'),
-      api('/categories'),
-    ]);
-    renderSettingsChoresView(chores, rooms, categories);
-  } catch (err) {
-    appContent.innerHTML = '<div class="empty-state">Could not load chores</div>';
-  }
+  return showWhenLoaded('chores', () => Promise.all([
+    api(`/chores?${params}`),
+    api('/rooms'),
+    api('/categories'),
+  ]), ([chores, rooms, categories]) => renderSettingsChoresView(chores, rooms, categories));
 }
 
 function onSettingsChoresFilterChange() {
@@ -2089,7 +1989,7 @@ function renderSettingsChoresView(chores, rooms, categories) {
   } else if (groupByRoom) {
     const groups = {};
     chores.forEach(c => {
-      const roomName = c.room ? c.room.name : 'House-wide';
+      const roomName = c.room ? c.room.name : 'Whole house';
       if (!groups[roomName]) groups[roomName] = [];
       groups[roomName].push(c);
     });
@@ -2156,7 +2056,7 @@ async function removeChoreFromChecklist(choreId) {
     await api(`/checklists/${currentChecklistId}/chores/${choreId}`, { method: 'DELETE' });
     loadChecklistDetail(currentChecklistId);
   } catch (err) {
-    console.error('Failed to remove chore from checklist:', err);
+    showError("Couldn't remove chore from checklist", err);
   }
 }
 
@@ -2170,7 +2070,7 @@ async function openChecklistChoreAdder() {
     const available = allChores.filter(c => !_currentChecklistChoreIds.has(c.id));
     showChecklistChoreAdder(available);
   } catch (err) {
-    console.error('Failed to load chores:', err);
+    showError("Couldn't load chores", err);
   }
 }
 
@@ -2186,7 +2086,7 @@ function showChecklistChoreAdder(chores) {
   // Group by room
   const groups = {};
   chores.forEach(c => {
-    const roomName = c.room ? c.room.name : 'House-wide';
+    const roomName = c.room ? c.room.name : 'Whole house';
     if (!groups[roomName]) groups[roomName] = [];
     groups[roomName].push(c);
   });
@@ -2251,7 +2151,7 @@ async function confirmChecklistChoreAdd() {
     });
     loadChecklistDetail(currentChecklistId);
   } catch (err) {
-    console.error('Failed to add chores to checklist:', err);
+    showError("Couldn't add chores to checklist", err);
   }
 }
 
@@ -2301,7 +2201,7 @@ function showCreateChecklistForm() {
     </div>
 
     <div class="form-group">
-      <label class="form-label">Description <span style="color:var(--text-tertiary);font-size:var(--font-size-caption);">(optional)</span></label>
+      <label class="form-label">Description <span style="color:var(--muted);font-size:var(--font-size-caption);">(optional)</span></label>
       <input type="text" id="checklist-form-desc" class="form-input"
         placeholder="e.g. Get the house ready for guests"
         autocomplete="off" />
@@ -2338,7 +2238,7 @@ async function submitCreateChecklist() {
 
   if (!name) {
     const nameInput = document.getElementById('checklist-form-name');
-    if (nameInput) { nameInput.focus(); nameInput.style.borderColor = 'var(--overdue)'; }
+    if (nameInput) { nameInput.focus(); nameInput.style.borderColor = 'var(--late)'; }
     return;
   }
 
@@ -2349,10 +2249,9 @@ async function submitCreateChecklist() {
     });
     dismissChecklistForm();
     // Navigate straight into the new checklist so user can add chores
-    currentChecklistId = newList.id;
-    loadChecklistDetail(newList.id);
+    loadView('lists', newList.id);
   } catch (err) {
-    console.error('Failed to create checklist:', err);
+    showError("Couldn't create checklist", err);
   }
 }
 
@@ -2400,7 +2299,7 @@ function showEditChecklistForm(checklist) {
     </div>
 
     <div class="form-group">
-      <label class="form-label">Description <span style="color:var(--text-tertiary);font-size:var(--font-size-caption);">(optional)</span></label>
+      <label class="form-label">Description <span style="color:var(--muted);font-size:var(--font-size-caption);">(optional)</span></label>
       <input type="text" id="checklist-form-desc" class="form-input"
         value="${(checklist.description || '').replace(/"/g, '&quot;')}"
         autocomplete="off" />
@@ -2430,7 +2329,7 @@ async function submitEditChecklist(checklistId) {
 
   if (!name) {
     const nameInput = document.getElementById('checklist-form-name');
-    if (nameInput) { nameInput.focus(); nameInput.style.borderColor = 'var(--overdue)'; }
+    if (nameInput) { nameInput.focus(); nameInput.style.borderColor = 'var(--late)'; }
     return;
   }
 
@@ -2442,7 +2341,7 @@ async function submitEditChecklist(checklistId) {
     dismissChecklistForm();
     loadChecklistDetail(checklistId);
   } catch (err) {
-    console.error('Failed to update checklist:', err);
+    showError("Couldn't update checklist", err);
   }
 }
 
@@ -2451,9 +2350,9 @@ async function deleteChecklist(checklistId, checklistName) {
 
   try {
     await api(`/checklists/${checklistId}`, { method: 'DELETE' });
-    loadListsView();
+    loadView('lists');
   } catch (err) {
-    console.error('Failed to delete checklist:', err);
+    showError("Couldn't delete checklist", err);
   }
 }
 
@@ -2468,7 +2367,7 @@ async function openChoreEditor(choreId) {
     ]);
     showChoreForm(chore, rooms, categories);
   } catch (err) {
-    console.error('Failed to load chore for editing:', err);
+    showError("Couldn't load chore for editing", err);
   }
 }
 
@@ -2480,7 +2379,7 @@ async function openChoreCreator(roomId = null) {
     ]);
     showChoreForm(null, rooms, categories, roomId);
   } catch (err) {
-    console.error('Failed to load rooms:', err);
+    showError("Couldn't load rooms", err);
   }
 }
 
@@ -2515,7 +2414,7 @@ function showChoreForm(chore, rooms, categories, defaultRoomId = null) {
     <div class="form-group">
       <label class="form-label">Room</label>
       <select id="chore-form-room" class="form-select">
-        <option value="" ${!selectedRoom ? 'selected' : ''}>House-wide</option>
+        <option value="" ${!selectedRoom ? 'selected' : ''}>Whole house</option>
         ${roomOptions}
       </select>
     </div>
@@ -2606,7 +2505,7 @@ async function submitChoreForm(choreId, isEdit) {
 
   if (!name) {
     const nameInput = document.getElementById('chore-form-name');
-    if (nameInput) { nameInput.focus(); nameInput.style.borderColor = 'var(--overdue)'; }
+    if (nameInput) { nameInput.focus(); nameInput.style.borderColor = 'var(--late)'; }
     return;
   }
 
@@ -2628,7 +2527,7 @@ async function submitChoreForm(choreId, isEdit) {
     dismissChoreForm();
     refreshCurrentView();
   } catch (err) {
-    console.error('Failed to save chore:', err);
+    showError("Couldn't save chore", err);
   }
 }
 
@@ -2660,7 +2559,7 @@ async function deleteChore() {
     dismissChoreForm();
     refreshCurrentView();
   } catch (err) {
-    console.error('Failed to delete chore:', err);
+    showError("Couldn't delete chore", err);
     dismissChoreForm();
   }
 }
@@ -2675,29 +2574,17 @@ function dismissChoreForm() {
   setTimeout(() => { overlay.remove(); sheet.remove(); }, 300);
 }
 
-function refreshCurrentView() {
-  if (currentView === 'home') {
-    loadHomeView();
-  } else if (currentView === 'rooms') {
-    if (currentRoomId) {
-      loadRoomDetail(currentRoomId);
-    } else {
-      loadRoomsView();
-    }
-  } else if (currentView === 'lists' && currentChecklistId) {
-    loadChecklistDetail(currentChecklistId);
-  } else if (currentView === 'settings') {
-    loadSettingsChoresView();
-  }
-}
-
 // Expose functions globally
 window.loadHomeView = loadHomeView;
 window.loadRoomsView = loadRoomsView;
 window.loadListsView = loadListsView;
 window.loadRoomDetail = loadRoomDetail;
 window.loadChecklistDetail = loadChecklistDetail;
-window.loadQuickClean = loadQuickClean;
+window.toggleChore = toggleChore;
+window.toggleRound = toggleRound;
+window.toggleTimeChoice = toggleTimeChoice;
+window.chooseTime = chooseTime;
+window.refreshCurrentView = refreshCurrentView;
 window.completeChore = completeChore;
 window.confirmDuration = confirmDuration;
 window.dismissDurationModal = dismissDurationModal;

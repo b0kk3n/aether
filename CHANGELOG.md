@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.0
+
+### New look, and ticking off room by room
+
+- Home and Rooms are redesigned: large light type and thin lines on warm neutrals, with a light and a dark version that follow your phone's setting. Lists, Settings and the forms take over the new colors and type. Their layout follows in 1.0
+- New on Home: Room by room. Tap Vacuum, Tidy up or Mop, then tap each room you've done. Every tap is saved right away and nothing pops up in between. The mop list shows which rooms were vacuumed today
+- Tap again to undo, on the same day. The due date and streak go back to what they were
+- Edit a category in Settings to add it to Room by room, or to take it off
+- Home suggests jobs that fit the time you have: tap the minutes to change it. Jobs over an hour get their own spot, for when you have an afternoon
+- Suggestions now weigh how late a job is against how often it's done, and skip paused rooms and anything done today
+- Every chore has a circle to tick, so it also works with a mouse. Swiping still works. Tap a chore's name to edit it
+- Fixed: a tick that couldn't be saved looked saved. It now goes back and tells you. Other failed saves show a message too
+- Fixed: refreshing the page always went back to Home. It now stays where you were
+
 ## 0.8.0
 
 ### Your data in Home Assistant

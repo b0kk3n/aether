@@ -120,7 +120,15 @@ class RoomService:
                                 WHEN julianday('now', 'localtime') - julianday(COALESCE(last_completed_at, created_at)) > (interval_days + effective_paused_days) THEN 1
                                 ELSE 0
                             END
-                        ) as overdue_count
+                        ) as overdue_count,
+                        SUM(
+                            julianday(COALESCE(last_completed_at, created_at)) + interval_days + effective_paused_days
+                                < julianday('now', 'localtime', 'start of day', '+1 day')
+                        ) as due_count,
+                        SUM(
+                            julianday(COALESCE(last_completed_at, created_at)) + interval_days + effective_paused_days
+                                < julianday('now', 'localtime', 'start of day')
+                        ) as late_count
                     FROM chores_effective
                     WHERE room_id = ? AND is_active = 1
                     """,
@@ -143,6 +151,8 @@ class RoomService:
                         freshness_percent=freshness,
                         chore_count=stats["chore_count"] or 0,
                         overdue_count=stats["overdue_count"] or 0,
+                        due_count=stats["due_count"] or 0,
+                        late_count=stats["late_count"] or 0,
                     )
                 )
 

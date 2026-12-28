@@ -7,7 +7,7 @@ Handles:
 """
 
 import random
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional
 
 from aether.core.models import (
@@ -57,45 +57,39 @@ class Prioritizer:
 
     @staticmethod
     def get_prioritized_chores(limit: Optional[int] = None) -> list[ChoreStatus]:
-        """Get all chores sorted by urgency.
+        """Get chores that are late or due within 3 days, most urgent first.
 
-        Urgency is calculated based on:
-        - How overdue the chore is
-        - The chore's priority (based on interval)
-        - Never-done chores are most urgent
+        Urgency is relative to how often a chore is done: a weekly job two days
+        late comes before a yearly one a week late. Chores in paused rooms and
+        chores already done today are left out.
         """
-        with get_db() as conn:
-            rows = conn.execute(
-                """
-                SELECT c.*, r.name as room_name
-                FROM chores_effective c
-                LEFT JOIN rooms r ON c.room_id = r.id
-                WHERE c.is_active = 1
-                AND (
-                    -- Never done = always show
-                    c.last_completed_at IS NULL
-                    -- Overdue or due within 3 days
-                    OR julianday('now', 'localtime') - julianday(c.last_completed_at) >= c.interval_days + c.effective_paused_days - 3
-                )
-                ORDER BY
-                    -- Never done = highest priority
-                    CASE WHEN c.last_completed_at IS NULL THEN 0 ELSE 1 END,
-                    -- Then by how overdue (most overdue first)
-                    CASE WHEN c.last_completed_at IS NULL THEN -999
-                         ELSE julianday(c.last_completed_at) + c.interval_days + c.effective_paused_days - julianday('now', 'localtime')
-                    END,
-                    -- House-wide tasks before room-specific at same urgency
-                    CASE WHEN c.room_id IS NULL THEN 0 ELSE 1 END,
-                    -- Then by interval (shorter = higher priority)
-                    c.interval_days
-                """
-            ).fetchall()
+        now = datetime.now()
+        window = timedelta(days=3)
+        chores = [
+            c for c in ChoreService.get_all_with_room()
+            if not (c.room and c.room.is_paused)
+            and not c.done_today
+            and c.due_date - now <= window
+        ]
+        chores.sort(key=lambda c: (
+            (c.due_date - now) / timedelta(days=max(1, c.interval_days)),
+            c.name,
+        ))
 
-        chores = [ChoreService._row_to_chore_status(row, row["room_name"]) for row in rows]
+        return [
+            ChoreService.to_status(c, c.room.name if c.room else None)
+            for c in chores[:limit]
+        ]
 
-        if limit:
-            return chores[:limit]
-        return chores
+    @staticmethod
+    def fit_in(chores: list[ChoreStatus], minutes: int) -> list[ChoreStatus]:
+        """Pick the most urgent chores that fit in the available time."""
+        selected = []
+        for chore in chores:
+            if chore.estimated_minutes <= minutes:
+                selected.append(chore)
+                minutes -= chore.estimated_minutes
+        return selected
 
     @staticmethod
     def get_quick_clean(minutes: int) -> QuickCleanList:
@@ -104,18 +98,9 @@ class Prioritizer:
         The "I have X minutes" feature. Returns highest-impact chores
         that can be completed within the time budget.
         """
-        all_chores = Prioritizer.get_prioritized_chores()
-
-        selected = []
-        total_minutes = 0
-        rooms_affected = set()
-
-        for chore in all_chores:
-            if total_minutes + chore.estimated_minutes <= minutes:
-                selected.append(chore)
-                total_minutes += chore.estimated_minutes
-                if chore.room_name:
-                    rooms_affected.add(chore.room_name)
+        selected = Prioritizer.fit_in(Prioritizer.get_prioritized_chores(), minutes)
+        total_minutes = sum(c.estimated_minutes for c in selected)
+        rooms_affected = {c.room_name for c in selected if c.room_name}
 
         # Generate impact summary
         if len(rooms_affected) == 0:

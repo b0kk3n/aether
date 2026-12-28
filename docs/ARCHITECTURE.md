@@ -153,10 +153,12 @@ aether/
 - `POST /api/chores` - Create chore
 - `PUT /api/chores/{id}` - Update chore
 - `POST /api/chores/{id}/complete` - Mark complete
+- `POST /api/chores/{id}/undo` - Take back a completion from today
 - `DELETE /api/chores/{id}` - Delete chore
 
 ### Dashboard
 - `GET /api/dashboard` - Home overview (all rooms with freshness)
+- `GET /api/dashboard/home?minutes=20` - Everything the Home screen shows
 - `GET /api/dashboard/briefing` - Morning briefing (~15 min of tasks)
 - `GET /api/dashboard/quick-clean?minutes=30` - Prioritized list for time budget
 

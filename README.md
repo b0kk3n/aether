@@ -43,9 +43,8 @@ your Pi alongside HA and is accessible anywhere via Nabu Casa.
 3. Install **Aether** and click **Start**
 4. The **Aether** panel appears in the HA sidebar
 
-Optionally install the custom component from
-`homeassistant/custom_components/aether/` for HA sensors and services.
-See [DOCS.md](DOCS.md) for details.
+Optionally install the Aether integration, for freshness sensors and a to-do list
+of due chores in your dashboards and widgets. See [DOCS.md](DOCS.md).
 
 ## Local / Development Quick Start
 
@@ -79,6 +78,7 @@ aether checklist <id>  # View checklist
 
 All endpoints available at `/api`:
 
+- `GET /api/v1/snapshot` — Rooms, freshness scores and due chores in one stable, read-only response
 - `GET /api/dashboard` — Home overview
 - `GET /api/dashboard/briefing` — Morning briefing
 - `GET /api/dashboard/quick-clean?minutes=30` — Prioritized list

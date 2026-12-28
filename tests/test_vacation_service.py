@@ -40,7 +40,7 @@ def _make_chore(category_id=VACUUM, interval_days=7, vacation_override=None):
 def _backdate_vacation_start(days: int):
     with get_db() as conn:
         conn.execute(
-            "UPDATE vacation_state SET started_at = datetime('now', ?) WHERE id = 1",
+            "UPDATE vacation_state SET started_at = datetime('now', 'localtime', ?) WHERE id = 1",
             (f"-{days} days",),
         )
 
@@ -190,7 +190,7 @@ class TestCompletionResetsPauseOffsets:
         RoomService.pause(chore.room_id)
         with get_db() as conn:
             conn.execute(
-                "UPDATE rooms SET paused_at = datetime('now', '-5 days') WHERE id = ?",
+                "UPDATE rooms SET paused_at = datetime('now', 'localtime', '-5 days') WHERE id = ?",
                 (chore.room_id,),
             )
         RoomService.unpause(chore.room_id)
@@ -214,7 +214,7 @@ class TestCompletionResetsPauseOffsets:
         RoomService.pause(chore.room_id)
         with get_db() as conn:
             conn.execute(
-                "UPDATE rooms SET paused_at = datetime('now', '-5 days') WHERE id = ?",
+                "UPDATE rooms SET paused_at = datetime('now', 'localtime', '-5 days') WHERE id = ?",
                 (chore.room_id,),
             )
         VacationService.start()

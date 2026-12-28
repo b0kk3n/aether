@@ -1,0 +1,15 @@
+{
+    "domain": "aether",
+    "name": "Aether",
+    "codeowners": [
+        "@b0kk3n"
+    ],
+    "config_flow": true,
+    "documentation": "https://github.com/b0kk3n/aether/blob/HEAD/DOCS.md",
+    "integration_type": "service",
+    "iot_class": "local_polling",
+    "issue_tracker": "https://github.com/b0kk3n/aether/issues",
+    "requirements": [],
+    "single_config_entry": true,
+    "version": "0.8.0"
+}

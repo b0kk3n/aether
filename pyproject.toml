@@ -1,6 +1,6 @@
 [project]
 name = "aether"
-version = "0.7.1"
+version = "0.8.0"
 description = "Home Concierge - Your home, managed. Your mind, free."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -62,6 +62,9 @@ include = ["aether*"]
 
 [tool.setuptools.package-data]
 "aether.web" = ["static/**/*", "templates/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 
 [tool.black]
 line-length = 100

@@ -75,14 +75,14 @@ class Prioritizer:
                     -- Never done = always show
                     c.last_completed_at IS NULL
                     -- Overdue or due within 3 days
-                    OR julianday('now') - julianday(c.last_completed_at) >= c.interval_days + c.effective_paused_days - 3
+                    OR julianday('now', 'localtime') - julianday(c.last_completed_at) >= c.interval_days + c.effective_paused_days - 3
                 )
                 ORDER BY
                     -- Never done = highest priority
                     CASE WHEN c.last_completed_at IS NULL THEN 0 ELSE 1 END,
                     -- Then by how overdue (most overdue first)
                     CASE WHEN c.last_completed_at IS NULL THEN -999
-                         ELSE julianday(c.last_completed_at) + c.interval_days + c.effective_paused_days - julianday('now')
+                         ELSE julianday(c.last_completed_at) + c.interval_days + c.effective_paused_days - julianday('now', 'localtime')
                     END,
                     -- House-wide tasks before room-specific at same urgency
                     CASE WHEN c.room_id IS NULL THEN 0 ELSE 1 END,
@@ -209,7 +209,7 @@ class Prioritizer:
                 ORDER BY
                     CASE WHEN c.last_completed_at IS NULL THEN 0 ELSE 1 END,
                     CASE WHEN c.last_completed_at IS NULL THEN -999
-                         ELSE julianday(c.last_completed_at) + c.interval_days + c.effective_paused_days - julianday('now')
+                         ELSE julianday(c.last_completed_at) + c.interval_days + c.effective_paused_days - julianday('now', 'localtime')
                     END
                 """,
                 (category_id,),

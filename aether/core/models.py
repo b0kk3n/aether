@@ -7,7 +7,7 @@ Simplified model focused purely on home management:
 - Checklist: A scenario-based view of chores
 """
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from enum import Enum
 from typing import Optional
 from pydantic import BaseModel, Field
@@ -415,6 +415,55 @@ class QuickCleanList(BaseModel):
     chores: list[ChoreStatus]
     total_minutes: int
     impact_summary: str  # e.g., "This will freshen up 3 rooms"
+
+
+# =============================================================================
+# Snapshot (stable, read-only contract for Home Assistant and other consumers)
+# =============================================================================
+
+class SnapshotHome(BaseModel):
+    """Whole-home totals. Paused rooms are left out of the counts."""
+    freshness_percent: int
+    overdue: int
+    due_today: int
+    due_soon: int  # not overdue, due within 3 days (includes today)
+    minutes_due: int  # estimated minutes for everything overdue or due today
+
+
+class SnapshotRoom(BaseModel):
+    """One room's state."""
+    id: str
+    name: str
+    freshness_percent: int
+    overdue: int
+    chores: int
+    is_paused: bool
+
+
+class SnapshotChore(BaseModel):
+    """A chore that is overdue or due today."""
+    id: str
+    name: str
+    room_id: Optional[str] = None
+    room: Optional[str] = None  # None = house-wide
+    category: Optional[str] = None
+    due_date: date
+    is_overdue: bool
+    estimated_minutes: int
+
+
+class Snapshot(BaseModel):
+    """Everything a dashboard needs, in one response.
+
+    This shape is a contract: fields may be added, but renaming or removing
+    one needs a new endpoint version.
+    """
+    generated_at: datetime
+    app_version: str
+    vacation_active: bool
+    home: SnapshotHome
+    rooms: list[SnapshotRoom]
+    due_chores: list[SnapshotChore]
 
 
 # =============================================================================

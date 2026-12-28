@@ -102,14 +102,14 @@ class ChecklistService:
                     SUM(
                         CASE
                             WHEN c.id IS NOT NULL
-                            AND julianday('now') - julianday(COALESCE(c.last_completed_at, c.created_at)) > c.interval_days + c.effective_paused_days
+                            AND julianday('now', 'localtime') - julianday(COALESCE(c.last_completed_at, c.created_at)) > c.interval_days + c.effective_paused_days
                             THEN 1 ELSE 0
                         END
                     ) as overdue_count,
                     COALESCE(SUM(
                         CASE
                             WHEN c.id IS NOT NULL
-                            AND julianday('now') - julianday(COALESCE(c.last_completed_at, c.created_at)) > c.interval_days + c.effective_paused_days
+                            AND julianday('now', 'localtime') - julianday(COALESCE(c.last_completed_at, c.created_at)) > c.interval_days + c.effective_paused_days
                             THEN c.estimated_minutes ELSE 0
                         END
                     ), 0) as remaining_minutes

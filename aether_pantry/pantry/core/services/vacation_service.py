@@ -64,29 +64,25 @@ class VacationService:
 
         Bakes the elapsed vacation days into vacation_offset_days for every
         product carrying an interval, so their next_due shifts forward by
-        exactly the length of the trip - clocks freeze, they don't reset.
+        the length of the trip - clocks freeze, they don't reset. A product
+        restocked during the trip only shifts by the days after that.
         """
         status = VacationService.get_status()
         if not status.is_active or not status.started_at:
             raise ValueError("Vacation mode is not active")
 
-        elapsed_days = (datetime.now() - status.started_at).total_seconds() / 86400
+        now = datetime.now()
+        elapsed_days = (now - status.started_at).total_seconds() / 86400
 
         with get_db() as conn:
-            eligible_ids = [
-                row["id"]
-                for row in conn.execute(
-                    "SELECT id FROM products WHERE interval_days IS NOT NULL"
-                ).fetchall()
-            ]
-
-            if eligible_ids:
-                placeholders = ", ".join("?" for _ in eligible_ids)
-                conn.execute(
-                    f"UPDATE products SET vacation_offset_days = vacation_offset_days + ? "
-                    f"WHERE id IN ({placeholders})",
-                    (elapsed_days, *eligible_ids),
-                )
+            affected = conn.execute(
+                """
+                UPDATE products SET vacation_offset_days = vacation_offset_days
+                    + MAX(0, julianday(?) - MAX(julianday(?), julianday(last_checked)))
+                WHERE interval_days IS NOT NULL
+                """,
+                (now.isoformat(), status.started_at.isoformat()),
+            ).rowcount
 
             conn.execute(
                 "UPDATE vacation_state SET is_active = 0, started_at = NULL WHERE id = 1"
@@ -100,13 +96,13 @@ class VacationService:
                 (
                     generate_id(),
                     status.started_at.isoformat(),
-                    datetime.now().isoformat(),
+                    now.isoformat(),
                     elapsed_days,
-                    len(eligible_ids),
+                    affected,
                 ),
             )
 
-        return VacationEndResult(days_elapsed=elapsed_days, products_affected=len(eligible_ids))
+        return VacationEndResult(days_elapsed=elapsed_days, products_affected=affected)
 
     @staticmethod
     def get_eligible_preview() -> list[ProductEligibility]:

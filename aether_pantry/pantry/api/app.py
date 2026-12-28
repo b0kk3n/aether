@@ -1,19 +1,17 @@
 """FastAPI application for Aether Pantry."""
 
 import json
+import os
+import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-
-from pantry import __version__
 from starlette.middleware.base import BaseHTTPMiddleware
 
-import os
-
+from pantry import __version__
 from pantry.core import init_db, migrate_db
 from pantry.api.routes import (
     categories_router,
@@ -64,13 +62,13 @@ def create_app() -> FastAPI:
 
     app.add_middleware(IngressMiddleware)
 
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+    # No CORS headers on purpose: the UI is served from the same address, and
+    # the API has no login, so other websites shouldn't be able to call it.
+
+    @app.exception_handler(sqlite3.IntegrityError)
+    async def handle_broken_reference(request: Request, exc: sqlite3.IntegrityError):
+        # E.g. saving a product in a category that was just deleted elsewhere
+        return JSONResponse({"detail": "Something this refers to no longer exists"}, status_code=409)
 
     # API routes
     app.include_router(categories_router, prefix="/api")

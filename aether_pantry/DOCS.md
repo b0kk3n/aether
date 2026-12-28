@@ -9,6 +9,8 @@ What's low or out at home, so it doesn't have to live in your head.
 3. Aether Pantry is accessible from anywhere you can reach Home Assistant,
    including via Nabu Casa remote access.
 
+Categories and vacation mode are under **Settings** in the app.
+
 ## Relationship to Aether (chores)
 
 Aether Pantry is a separate add-on from the Aether chore manager — its own

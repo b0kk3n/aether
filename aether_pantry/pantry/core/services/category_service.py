@@ -32,12 +32,17 @@ class CategoryService:
         now = datetime.now().isoformat()
 
         with get_db() as conn:
+            sort_order = category.sort_order
+            if sort_order is None:
+                sort_order = conn.execute(
+                    "SELECT COALESCE(MAX(sort_order), -1) + 1 FROM categories"
+                ).fetchone()[0]
             conn.execute(
                 """
                 INSERT INTO categories (id, name, icon, sort_order, created_at)
                 VALUES (?, ?, ?, ?, ?)
                 """,
-                (category_id, category.name, category.icon, category.sort_order, now),
+                (category_id, category.name, category.icon, sort_order, now),
             )
 
         return CategoryService.get_by_id(category_id)
@@ -106,7 +111,8 @@ class CategoryService:
                 "SELECT COUNT(*) FROM products WHERE category_id = ?", (category_id,)
             ).fetchone()[0]
             if in_use > 0:
-                return False, f"{in_use} product(s) use this category; reassign or delete them first."
+                products = "1 product uses" if in_use == 1 else f"{in_use} products use"
+                return False, f"{products} this category. Move or delete them first."
 
             cursor = conn.execute("DELETE FROM categories WHERE id = ?", (category_id,))
             return cursor.rowcount > 0, None

@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.3.0
+
+### The same look as Aether
+
+- Aether Pantry now looks and works like Aether 1.0: large light type and thin lines on warm neutrals, a light and a dark version that follow your phone's setting, and a menu on the left on wide screens
+- In stock is quiet, low is dark and out is rust, so what needs you stands out
+- The grocery list comes first, with what's running low below it. On a wide screen they sit side by side
+- Tick something off by mistake? It stays in place, and tapping again undoes it. The product goes back to how it was too. Swiping to the right also ticks
+- Tap a product's name to edit it, so there's no edit mode anymore. Products with an interval show when they turn low
+- New Settings tab with categories, vacation mode and past vacations. Checklists are now called Lists
+- The app has an icon, on your home screen and in the Home Assistant add-on store. Categories and lists no longer have one to pick
+- Deleting a product, list or category asks first
+
+### Fixed
+
+- After a vacation, an interval stayed longer by the length of the trip for good, even after restocking. Restocking now starts a clean interval. Products that already had this are repaired when you update
+- During a vacation, intervals ran an hour or two behind in the Netherlands, because local time was compared with UTC
+- The Lists overview counted a product as in stock when its interval had run out, while the list itself showed it as low
+- Tapping In twice could stop a product from ever getting an interval suggestion
+- Adding something that's already on the grocery list no longer adds it twice
+- A name with a double quote in it was cut off when you edited it
+- The keyboard no longer closes after each thing you add
+- Refreshing the page stays where you were, and a status that couldn't be saved goes back and tells you
+- Empty names and impossible intervals are refused. New categories go last instead of between the first ones
+- Other websites can no longer call the API from your browser
+
 ## 0.2.0
 
 - Added self-learning interval suggestions: every time a product is restocked (grocery check-off, checklist walk, or a manual status flip back to in stock), that's now logged. Once a product has at least 3 fairly consistent restock cycles and no interval set yet, a "Suggested intervals" prompt appears in the All Products view - "Yogurt, every ~3d" - with a one-tap "Set interval" to accept it or an X to dismiss. Dismissing isn't permanent: it only suppresses the prompt until the next restock gives new evidence.

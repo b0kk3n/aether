@@ -5,7 +5,6 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -57,6 +56,8 @@ class IngressMiddleware(BaseHTTPMiddleware):
         ingress_path = request.headers.get("x-ingress-path", "")
         if ingress_path:
             request.scope["root_path"] = ingress_path
+            # The path has to include root_path, or the static files give a 404
+            request.scope["path"] = ingress_path + request.scope["path"]
         return await call_next(request)
 
 
@@ -71,13 +72,9 @@ def create_app() -> FastAPI:
 
     app.add_middleware(IngressMiddleware)
 
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+    # No CORS headers on purpose: the UI is served from the same address, Home
+    # Assistant calls the API from its server, and the API has no login. So
+    # other websites shouldn't be able to read it through someone's browser.
 
     # API routes
     app.include_router(rooms_router, prefix="/api")

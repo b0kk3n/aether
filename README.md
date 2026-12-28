@@ -80,6 +80,7 @@ All endpoints available at `/api`:
 
 - `GET /api/v1/snapshot` — Rooms, freshness scores and due chores in one stable, read-only response
 - `GET /api/dashboard` — Home overview
+- `GET /api/dashboard/home?minutes=20` — Everything the Home screen shows
 - `GET /api/dashboard/briefing` — Morning briefing
 - `GET /api/dashboard/quick-clean?minutes=30` — Prioritized list
 - `GET /api/rooms` — List rooms with freshness
@@ -89,6 +90,7 @@ All endpoints available at `/api`:
 - `POST /api/rooms/{id}/pause` / `POST /api/rooms/{id}/unpause` — Freeze or resume a room's chores
 - `GET /api/chores` — List chores (optional `room_id` / `category_id` filters), including room details
 - `POST /api/chores/{id}/complete` — Mark complete
+- `POST /api/chores/{id}/undo` — Take back a completion from today
 - `GET /api/categories` — List categories
 - `POST /api/categories` / `PUT /api/categories/{id}` / `DELETE /api/categories/{id}` — Create, update, or delete a category (delete is blocked while any chore uses it)
 - `POST /api/categories/reorder` — Reorder categories

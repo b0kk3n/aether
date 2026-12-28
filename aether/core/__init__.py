@@ -29,6 +29,7 @@ from .models import (
     DashboardRoom,
     Briefing,
     QuickCleanList,
+    HomeOverview,
     Priority,
     VacationOverride,
     VacationStatus,
@@ -52,6 +53,7 @@ from .services import (
     VacationService,
     AppSettingsService,
     SnapshotService,
+    HomeService,
 )
 
 __all__ = [
@@ -78,6 +80,7 @@ __all__ = [
     "DashboardRoom",
     "Briefing",
     "QuickCleanList",
+    "HomeOverview",
     "Priority",
     "VacationOverride",
     "VacationStatus",
@@ -102,4 +105,5 @@ __all__ = [
     "VacationService",
     "AppSettingsService",
     "SnapshotService",
+    "HomeService",
 ]

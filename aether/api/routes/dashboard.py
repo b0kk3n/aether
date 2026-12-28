@@ -6,6 +6,8 @@ from aether.core import (
     Dashboard,
     Briefing,
     QuickCleanList,
+    HomeOverview,
+    HomeService,
     Prioritizer,
 )
 
@@ -20,6 +22,12 @@ def get_dashboard():
     and summary statistics.
     """
     return Prioritizer.get_dashboard()
+
+
+@router.get("/home", response_model=HomeOverview)
+def get_home(minutes: int = Query(20, ge=5, le=180)):
+    """Get everything the Home screen shows, in one response."""
+    return HomeService.get(minutes)
 
 
 @router.get("/briefing", response_model=Briefing)

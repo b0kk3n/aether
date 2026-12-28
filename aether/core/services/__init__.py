@@ -8,6 +8,7 @@ from .prioritizer import Prioritizer
 from .vacation_service import VacationService
 from .app_settings_service import AppSettingsService
 from .snapshot_service import SnapshotService
+from .home_service import HomeService
 
 __all__ = [
     "RoomService",
@@ -18,4 +19,5 @@ __all__ = [
     "VacationService",
     "AppSettingsService",
     "SnapshotService",
+    "HomeService",
 ]

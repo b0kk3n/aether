@@ -23,6 +23,7 @@ class CategoryService:
             icon=row["icon"],
             sort_order=row["sort_order"],
             is_vacation_pausable_default=bool(row["is_vacation_pausable_default"]),
+            room_by_room=row["round_order"] is not None,
             created_at=datetime.fromisoformat(row["created_at"]),
         )
 
@@ -48,7 +49,33 @@ class CategoryService:
                 ),
             )
 
+            if category.room_by_room:
+                CategoryService._set_room_by_room(conn, category_id, True)
+
         return CategoryService.get_by_id(category_id)
+
+    @staticmethod
+    def _set_room_by_room(conn, category_id: str, shown: bool) -> None:
+        """Show a category on Home for room-by-room ticking (last in line), or not."""
+        conn.execute(
+            """
+            UPDATE categories SET round_order = CASE WHEN ? THEN COALESCE(
+                round_order, (SELECT COALESCE(MAX(round_order), -1) + 1 FROM categories)
+            ) END
+            WHERE id = ?
+            """,
+            (1 if shown else 0, category_id),
+        )
+
+    @staticmethod
+    def get_room_by_room() -> list[Category]:
+        """Get the categories shown on Home for room-by-room ticking."""
+        with get_db() as conn:
+            rows = conn.execute(
+                "SELECT * FROM categories WHERE round_order IS NOT NULL ORDER BY round_order"
+            ).fetchall()
+
+        return [CategoryService._row_to_category(row) for row in rows]
 
     @staticmethod
     def get_by_id(category_id: str) -> Optional[Category]:
@@ -93,13 +120,15 @@ class CategoryService:
             updates.append("is_vacation_pausable_default = ?")
             params.append(1 if update.is_vacation_pausable_default else 0)
 
-        if updates:
-            params.append(category_id)
-            with get_db() as conn:
+        with get_db() as conn:
+            if updates:
+                params.append(category_id)
                 conn.execute(
                     f"UPDATE categories SET {', '.join(updates)} WHERE id = ?",
                     params,
                 )
+            if update.room_by_room is not None:
+                CategoryService._set_room_by_room(conn, category_id, update.room_by_room)
 
         return CategoryService.get_by_id(category_id)
 

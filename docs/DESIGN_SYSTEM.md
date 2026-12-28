@@ -8,6 +8,57 @@ app's CSS/JS is hand-authored to follow it independently. There is no shared
 package, no `@import`, no build-time dependency between the two — if this
 doc changes, each app's stylesheet is updated by hand to match.
 
+> **Aether has a new look since 0.9.0.** The next section describes it. Aether
+> Pantry still follows the older dark design, so everything from "Color Tokens"
+> down to "Component Patterns" applies to Pantry only. "Interaction
+> Conventions", "Ingress & API Conventions" and "PWA / Manifest Conventions"
+> apply to both, with Aether's differences noted below.
+
+## Aether's look (0.9.0 and later)
+
+European and quiet: large light type and thin lines on warm neutrals.
+
+**Colors.** Dark follows the phone's own setting (`prefers-color-scheme`).
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `--bg` | `#E9E3DB` | `#1E1713` | Background |
+| `--tile` | `#F3EEE7` | `#2B211B` | Room tiles, form fields |
+| `--ink` | `#2A201A` | `#EFE7DC` | Text, lines around controls, selected state |
+| `--on-ink` | `#F3EEE7` | `#1E1713` | Text on an ink background |
+| `--muted` | `#6B5C50` | `#B3A294` | Secondary text |
+| `--line` | `#CBBFB2` | `#44362D` | Hairlines |
+| `--late` | `#97391F` | `#E79A78` | Late chores, and destructive buttons |
+
+- Rust (`--late`) is the only accent. No green for "good": good is quiet.
+- No swatches or color fills as decoration, no cards, no shadows, square corners.
+
+**Type.** Jost, bundled as `static/fonts/jost.woff2` (SIL Open Font License), so
+nothing is fetched from the internet. `h1` 38px and `h2` 22px, both weight 300.
+Body 18px, secondary 15px. Weight 500 only for the active tab in the bottom bar.
+
+**Pieces.**
+
+- **Row**: a chore between two hairlines. The circle ticks it off, the text opens
+  the editor, a swipe to the right also ticks. A done row stays where it is and
+  reads "Done, tap to undo".
+- **Tile**: a room, when ticking off room by room. Done means an ink outline and a
+  check, never a fill.
+- **Gauge**: name, percentage and a thin line for freshness.
+- **Tabs**: one bordered strip, the open one filled with ink.
+- **Text button**: an underlined word, for actions that belong to the page.
+- **Notice**: a message at the bottom when something couldn't be saved.
+
+**Behavior.**
+
+- Icons only where a word doesn't fit. The bottom bar is text.
+- Ticking and undoing are optimistic: the change shows at once, is saved in the
+  background, and goes back with a notice if saving fails. Lists keep their order
+  until the screen is opened again. All other writes reload the screen.
+- The open screen is in the URL and, for ten minutes, in `sessionStorage`, because
+  Home Assistant drops the URL's `#` part on refresh.
+- Dates count calendar days: "2 days late", "Due today", "Tomorrow", "In 3 days".
+
 ## Purpose & Scope
 
 Keep the two apps feeling like one family (dark mode, same type system, same

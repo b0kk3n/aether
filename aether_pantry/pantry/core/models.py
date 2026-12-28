@@ -174,6 +174,21 @@ class ProductSummary(BaseModel):
     interval_days: Optional[int] = None
 
 
+class IntervalSuggestion(BaseModel):
+    """A learned suggestion to start tracking a product's interval.
+
+    Derived from restock_log history (see ProductService.get_interval_suggestions)
+    for products with no interval_days set yet - never for ones that already
+    have one, and never surfaced again after being dismissed unless a new
+    restock happened since the dismissal.
+    """
+    product_id: str
+    product_name: str
+    suggested_interval_days: int
+    sample_size: int  # number of restock cycles observed
+    average_gap_days: float
+
+
 # =============================================================================
 # Grocery List
 # =============================================================================

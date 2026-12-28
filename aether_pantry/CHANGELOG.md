@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+
+- Added self-learning interval suggestions: every time a product is restocked (grocery check-off, checklist walk, or a manual status flip back to in stock), that's now logged. Once a product has at least 3 fairly consistent restock cycles and no interval set yet, a "Suggested intervals" prompt appears in the All Products view - "Yogurt, every ~3d" - with a one-tap "Set interval" to accept it or an X to dismiss. Dismissing isn't permanent: it only suppresses the prompt until the next restock gives new evidence.
+- New `restock_log` table (schema v2) backing this; migrates cleanly on existing installs, verified against a simulated pre-upgrade database.
+
 ## 0.1.2
 
 - Fix status changes appearing not to work in the All Products view: `effective_status` (and the other derived fields) was defined as a plain Python `@property` on the API model, which Pydantic v2 silently drops from JSON responses unless marked `@computed_field`. The status buttons were always functioning server-side, but the frontend never received the value telling it which one to highlight, so taps looked like they did nothing.

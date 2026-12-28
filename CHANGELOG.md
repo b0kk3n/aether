@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0
+
+### The new look, everywhere
+
+- Lists, Settings and all forms now have the same layout as Home and Rooms
+- Lists show what to do now, what's coming up and what can wait. Ticking works as on Home, so you can undo and swipe there too
+- Settings are easier to scan: chores are grouped by room, and tapping a chore or category opens it
+- On a computer or tablet in landscape, the menu sits on the left and Home uses two columns. Forms open as a dialog, and Escape closes them
+- Aether has an app icon, on your home screen and in the Home Assistant add-on store
+- Rooms, categories and lists no longer have an icon to pick, since nothing shows them anymore
+- Deleting a list asks in the app itself instead of through a browser message
+- Removed code that was no longer used
+
 ## 0.9.0
 
 ### New look, and ticking off room by room

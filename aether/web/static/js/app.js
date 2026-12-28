@@ -11,75 +11,18 @@ const API_BASE = (window.AETHER_BASE != null && window.AETHER_BASE !== '')
     ? window.AETHER_BASE + '/api'
     : window.location.pathname.replace(/\/+$/, '') + '/api';
 
-// Icon system - curated line icons (matching the bottom-nav style) that
-// replace emoji as the storage format for room/category/checklist icons.
-// Keys are stored as plain strings in the DB (e.g. room.icon = "sofa").
-// renderIcon() falls back to printing the raw string for any value that
-// isn't a known key, so rooms/checklists created before this change (with
-// an emoji icon) keep rendering exactly as they did.
 const ICON_SVGS = {
-  // UI icons
-  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>',
-  warning: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg>',
-  vacation: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"></rect><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="3" y1="13" x2="21" y2="13"></line></svg>',
-  pause: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>',
-  play: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>',
-  tag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41L11 3.83A2 2 0 0 0 9.59 3.24L4 3a1 1 0 0 0-1 1l.24 5.59a2 2 0 0 0 .59 1.41l9.58 9.58a2 2 0 0 0 2.83 0l4.35-4.35a2 2 0 0 0 0-2.82z"></path><circle cx="7.5" cy="7.5" r="1"></circle></svg>',
-  up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>',
-  down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>',
-  chevronRight: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>',
-  // Room icons
-  door: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="1"></rect><circle cx="14" cy="12" r="1"></circle></svg>',
-  walk: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"></circle><path d="M12 7v5l-3 8"></path><path d="M12 12l3 8"></path><path d="M9 11l6-1"></path></svg>',
-  sofa: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v5"></path><path d="M2 12h20v5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"></path><line x1="4" y1="18" x2="4" y2="20"></line><line x1="20" y1="18" x2="20" y2="20"></line></svg>',
-  dining: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2s2-.9 2-2V2"></path><path d="M5 11v11"></path><path d="M19 2c-1.5 0-3 2-3 6s1.5 6 3 6 0-4 0-6-1.5-6 0-6z"></path><path d="M19 14v8"></path></svg>',
-  bed: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18v-6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v6"></path><path d="M2 18v2"></path><path d="M22 18v2"></path><path d="M4 10V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v4"></path><line x1="2" y1="14" x2="22" y2="14"></line></svg>',
-  shower: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4a4 4 0 0 1 8 0v2"></path><path d="M12 6h6a2 2 0 0 1 2 2v1"></path><line x1="3" y1="12" x2="21" y2="12"></line><line x1="7" y1="16" x2="7" y2="16.01"></line><line x1="12" y1="16" x2="12" y2="16.01"></line><line x1="17" y1="16" x2="17" y2="16.01"></line><line x1="9" y1="20" x2="9" y2="20.01"></line><line x1="15" y1="20" x2="15" y2="20.01"></line></svg>',
-  toilet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h8v6a4 4 0 0 1-4 4 4 4 0 0 1-4-4z"></path><path d="M6 13h12l-1.2 7.2a2 2 0 0 1-2 1.8H9.2a2 2 0 0 1-2-1.8z"></path></svg>',
-  pan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="12" r="7"></circle><line x1="21" y1="12" x2="17" y2="12"></line></svg>',
-  box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5 9 5 9-5z"></path><path d="M3 8v8l9 5 9-5V8"></path><line x1="12" y1="13" x2="12" y2="21"></line></svg>',
-  leaf: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 4 13c0-5 4-9 11-11 1 6-2 10-4 10s-3-2-3-4"></path><path d="M4 13c0 4 3 7 7 7"></path></svg>',
-  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>',
-  // Category icons
-  vacuum: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v6"></path><path d="M9 9a5 5 0 0 1 5 5v7H9"></path><circle cx="6" cy="21" r="1"></circle><path d="M9 21H5"></path></svg>',
-  mop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="2" x2="12" y2="14"></line><path d="M6 14h12l1 6a1 1 0 0 1-1 2H6a1 1 0 0 1-1-2z"></path></svg>',
-  dust: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="8" r="1"></circle><circle cx="12" cy="5" r="1"></circle><circle cx="17" cy="9" r="1"></circle><path d="M4 16c3-2 6-2 8 0s5 2 8 0"></path><path d="M4 20c3-2 6-2 8 0s5 2 8 0"></path></svg>',
-  declutter: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="9" width="12" height="12" rx="1"></rect><path d="M17 13l4-4-4-4"></path><line x1="21" y1="9" x2="9" y2="9"></line></svg>',
-  clean: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4"></path><path d="M12 17v4"></path><path d="M3 12h4"></path><path d="M17 12h4"></path><path d="M5.6 5.6l2.8 2.8"></path><path d="M15.6 15.6l2.8 2.8"></path><path d="M18.4 5.6l-2.8 2.8"></path><path d="M8.4 15.6l-2.8 2.8"></path></svg>',
-  wash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2s7 8 7 13a7 7 0 0 1-14 0c0-5 7-13 7-13z"></path></svg>',
-  wipe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"></rect><path d="M8 12c1-1 2-1 3 0s2 1 3 0 2-1 3 0"></path></svg>',
-  maintain: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.8 2.8-2-2z"></path></svg>',
-  // Checklist icons
-  clipboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3" width="12" height="18" rx="2"></rect><rect x="9" y="1.5" width="6" height="3" rx="1"></rect><line x1="9" y1="11" x2="15" y2="11"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>',
-  broom: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l6-6"></path><path d="M9 15l7-7 3 3-7 7z"></path><path d="M16 8l3-3"></path><path d="M4 20l2-6"></path></svg>',
-  party: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21l4-9 9-9"></path><path d="M12 3l2 2"></path><path d="M16 7l2 2"></path><path d="M8 15l2 2"></path><circle cx="18" cy="4" r="1"></circle><circle cx="20" cy="9" r="1"></circle><circle cx="15" cy="4" r="1"></circle></svg>',
-  plane: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L2 9l7 3 3 7 10-17z"></path></svg>',
-  moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg>',
-  sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><line x1="12" y1="2" x2="12" y2="4"></line><line x1="12" y1="20" x2="12" y2="22"></line><line x1="4.2" y1="4.2" x2="5.6" y2="5.6"></line><line x1="18.4" y1="18.4" x2="19.8" y2="19.8"></line><line x1="2" y1="12" x2="4" y2="12"></line><line x1="20" y1="12" x2="22" y2="12"></line><line x1="4.2" y1="19.8" x2="5.6" y2="18.4"></line><line x1="18.4" y1="5.6" x2="19.8" y2="4.2"></line></svg>',
-  tree: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L6 10h3l-5 7h6v5h4v-5h6l-5-7h3z"></path></svg>',
-  flower: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.5"></circle><circle cx="12" cy="6" r="2.5"></circle><circle cx="12" cy="18" r="2.5"></circle><circle cx="6" cy="12" r="2.5"></circle><circle cx="18" cy="12" r="2.5"></circle><line x1="12" y1="18" x2="12" y2="22"></line></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>',
+  close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"></path></svg>',
+  up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"></polyline></svg>',
+  down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>',
+  chevronRight: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>',
 };
-
-const ROOM_ICON_KEYS = ['door', 'walk', 'sofa', 'dining', 'bed', 'shower', 'toilet', 'pan', 'box', 'leaf', 'home', 'tag'];
-const CATEGORY_ICON_KEYS = ['vacuum', 'mop', 'dust', 'declutter', 'clean', 'wash', 'wipe', 'maintain', 'tag'];
-const CHECKLIST_ICON_KEYS = ['clipboard', 'home', 'broom', 'sofa', 'shower', 'leaf', 'party', 'plane', 'moon', 'sun', 'tree', 'flower'];
-
-// Renders a stored icon value. Known keys render as line-icon SVGs; any
-// other value (e.g. an emoji saved before this system existed) is printed
-// as-is so older data keeps displaying without a forced migration.
-function renderIcon(key, extraClass = '') {
-  if (key && ICON_SVGS[key]) {
-    return `<span class="icon ${extraClass}">${ICON_SVGS[key]}</span>`;
-  }
-  return `<span class="icon icon-emoji ${extraClass}">${key || ''}</span>`;
-}
 
 // State
 let currentView = 'home';
 let currentId = null; // The open room, checklist, settings page or room-by-room category
-let currentChecklistId = null;
 let _editingChore = null; // Chore currently open in the edit form
-let _currentChecklistChoreIds = new Set(); // IDs of chores in the open checklist
 let _currentChecklist = null; // Checklist currently open in the detail view
 let _currentRoom = null; // Room currently open in the detail view
 
@@ -155,6 +98,10 @@ function initNavigation() {
   window.addEventListener('popstate', () => {
     const place = readPlace();
     loadView(place.view, place.id, null);
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') document.querySelector('.modal-overlay.visible')?.click();
   });
 
   // A phone can keep the app open in the background for days. Coming back
@@ -332,6 +279,7 @@ function trackChore(chore) {
 function paintCurrentView() {
   if (currentView === 'home' && _home) renderHomeView();
   else if (currentView === 'rooms' && currentId && _currentRoom?.id === currentId) renderRoomDetail();
+  else if (currentView === 'lists' && currentId && _currentChecklist?.id === currentId) renderChecklistDetail();
 }
 
 // Shows the change at once and saves it in the background. A second tap while
@@ -406,13 +354,11 @@ function refreshNumbersSoon() {
 }
 
 // Now and then Aether asks whether its estimates are right
-function askAboutChore(result, onDone = () => {}) {
+function askAboutChore(result) {
   const { chore } = result;
   const askDuration = () => {
     if (result.ask_about_duration) {
-      showDurationConfirmation(chore.id, chore.name, chore.estimated_minutes, onDone);
-    } else {
-      onDone();
+      showDurationConfirmation(chore.id, chore.name, chore.estimated_minutes);
     }
   };
   if (result.ask_about_interval) {
@@ -422,16 +368,6 @@ function askAboutChore(result, onDone = () => {}) {
     );
   } else {
     askDuration();
-  }
-}
-
-// Tick from a checklist
-async function completeChore(choreId) {
-  try {
-    const result = await api(`/chores/${choreId}/complete`, { method: 'POST', keepalive: true });
-    askAboutChore(result, refreshCurrentView);
-  } catch (err) {
-    showError("Couldn't save that tick", err);
   }
 }
 
@@ -495,7 +431,7 @@ function setContent(html) {
   if (key) appContent.querySelector(`[data-key="${key}"]`)?.focus({ preventScroll: true });
 }
 
-function renderRow(chore, showRoom = true) {
+function renderRow(chore, { showRoom = true, removable = false } = {}) {
   const meta = chore.done_today
     ? 'Done, tap to undo'
     : [
@@ -512,10 +448,64 @@ function renderRow(chore, showRoom = true) {
         <span class="row-name">${esc(chore.name)}</span>
         <span class="row-meta">${meta}</span>
       </button>
-      <button class="tick" data-key="tick-${chore.id}" onclick="${toggle}"
+      ${removable ? `
+        <button class="icon-btn" data-key="remove-${chore.id}" onclick="removeChoreFromChecklist('${chore.id}')"
+          aria-label="Take ${esc(chore.name)} off this list">${ICON_SVGS.close}</button>
+      ` : `<button class="tick" data-key="tick-${chore.id}" onclick="${toggle}"
         aria-pressed="${chore.done_today}" aria-label="${esc(chore.name)} done">
         <span class="tick-circle">${chore.done_today ? ICON_SVGS.check : ''}</span>
-      </button>
+      </button>`}
+    </div>
+  `;
+}
+
+// Grouped when a screen loads, so a tick doesn't move the row away
+function groupByDue(chores) {
+  const byDue = [...chores].sort((a, b) => a.due_in_days - b.due_in_days);
+  const open = byDue.filter(c => !c.done_today);
+  return [
+    { title: 'To do now', chores: open.filter(c => c.due_in_days <= 0) },
+    { title: 'Coming up', chores: open.filter(c => c.due_in_days > 0 && c.due_in_days <= 3) },
+    { title: 'Later', chores: open.filter(c => c.due_in_days > 3) },
+    { title: 'Done today', chores: byDue.filter(c => c.done_today) },
+  ].filter(group => group.chores.length);
+}
+
+function renderGroups(groups, rowOptions) {
+  return groups.map(group => `
+    <section>
+      <h2>${group.title}</h2>
+      <div class="rows">${group.chores.map(c => renderRow(c, rowOptions)).join('')}</div>
+    </section>
+  `).join('');
+}
+
+function renderBack(view, label) {
+  return `<a href="#${view}" class="back-link" data-key="back"
+    onclick="loadView('${view}'); return false;">${label}</a>`;
+}
+
+// A row that opens something
+function renderLinkRow({ name, meta = '', key, onclick }) {
+  return `
+    <button class="row link-row" data-key="${key}" onclick="${onclick}">
+      <span class="row-text">
+        <span class="row-name">${esc(name)}</span>
+        ${meta ? `<span class="row-meta">${meta}</span>` : ''}
+      </span>
+      ${ICON_SVGS.chevronRight}
+    </button>
+  `;
+}
+
+function renderOrderRow(item, i, count, moveFunction) {
+  return `
+    <div class="row">
+      <span class="row-text"><span class="row-name">${esc(item.name)}</span></span>
+      <button class="icon-btn" data-key="up-${item.id}" ${i === 0 ? 'disabled' : ''}
+        onclick="${moveFunction}('${item.id}', -1)" aria-label="Move ${esc(item.name)} up">${ICON_SVGS.up}</button>
+      <button class="icon-btn" data-key="down-${item.id}" ${i === count - 1 ? 'disabled' : ''}
+        onclick="${moveFunction}('${item.id}', 1)" aria-label="Move ${esc(item.name)} down">${ICON_SVGS.down}</button>
     </div>
   `;
 }
@@ -676,7 +666,8 @@ function renderTile(chore, vacuumed) {
 
 function renderHomeView() {
   const home = _home;
-  setContent(`
+  setContent(`<div class="home"><div class="home-column">
+    <div>
     <h1>${renderHomeHeading(home)}</h1>
     ${_choosingTime ? `
       <div class="time-choices" role="group" aria-label="Time you have">
@@ -690,7 +681,15 @@ function renderHomeView() {
 
     ${home.jobs.length ? `<div class="rows jobs">${home.jobs.map(c => renderRow(c)).join('')}</div>` : ''}
     ${renderMoreDue(home)}
+    </div>
 
+    ${home.big_jobs.length ? `
+      <section class="home-last">
+        <h2>When you have an afternoon</h2>
+        <div class="rows">${home.big_jobs.map(c => renderRow(c)).join('')}</div>
+      </section>
+    ` : ''}
+    </div><div class="home-column">
     ${renderRounds(home)}
 
     ${home.rooms.length ? `
@@ -699,14 +698,7 @@ function renderHomeView() {
         <div class="gauges">${home.rooms.map(room => renderGauge(room)).join('')}</div>
       </section>
     ` : ''}
-
-    ${home.big_jobs.length ? `
-      <section>
-        <h2>When you have an afternoon</h2>
-        <div class="rows">${home.big_jobs.map(c => renderRow(c)).join('')}</div>
-      </section>
-    ` : ''}
-  `);
+    </div></div>`);
 }
 
 // Rooms View
@@ -746,15 +738,7 @@ function renderRoomsView(rooms) {
 
     ${_roomsEditMode ? `
       <div class="rows">
-        ${rooms.map((room, i) => `
-          <div class="row">
-            <span class="row-text"><span class="row-name">${esc(room.name)}</span></span>
-            <button class="icon-btn" data-key="up-${room.id}" ${i === 0 ? 'disabled' : ''}
-              onclick="moveRoom('${room.id}', -1)" aria-label="Move ${esc(room.name)} up">${ICON_SVGS.up}</button>
-            <button class="icon-btn" data-key="down-${room.id}" ${i === rooms.length - 1 ? 'disabled' : ''}
-              onclick="moveRoom('${room.id}', 1)" aria-label="Move ${esc(room.name)} down">${ICON_SVGS.down}</button>
-          </div>
-        `).join('')}
+        ${rooms.map((room, i) => renderOrderRow(room, i, rooms.length, 'moveRoom')).join('')}
       </div>
     ` : `
       <div class="gauges">${rooms.map(room => renderGauge(room, renderRoomNote(room))).join('')}</div>
@@ -792,15 +776,7 @@ function loadRoomDetail(roomId) {
     api(`/rooms/${roomId}/chores`),
   ]), ([room, chores]) => {
     _currentRoom = room;
-    const tracked = chores.map(trackChore);
-    const open = tracked.filter(c => !c.done_today);
-    // Grouped once, so a tick doesn't move the row away
-    _roomGroups = [
-      { title: 'To do now', chores: open.filter(c => c.due_in_days <= 0) },
-      { title: 'Coming up', chores: open.filter(c => c.due_in_days > 0 && c.due_in_days <= 3) },
-      { title: 'Later', chores: open.filter(c => c.due_in_days > 3) },
-      { title: 'Done today', chores: tracked.filter(c => c.done_today) },
-    ].filter(group => group.chores.length);
+    _roomGroups = groupByDue(chores.map(trackChore));
     renderRoomDetail();
   });
 }
@@ -808,7 +784,7 @@ function loadRoomDetail(roomId) {
 function renderRoomDetail() {
   const room = _currentRoom;
   setContent(`
-    <a href="#rooms" class="back-link" data-key="back" onclick="loadView('rooms'); return false;">Rooms</a>
+    ${renderBack('rooms', 'Rooms')}
     <h1>${esc(room.name)}</h1>
     <p class="subtitle">${room.is_paused ? 'Paused, its chores are on hold' : `${room.freshness_percent}% fresh`}</p>
     <div class="gauge-line"><span style="width: ${room.freshness_percent}%"></span></div>
@@ -821,44 +797,28 @@ function renderRoomDetail() {
       </button>
     </div>
 
-    ${_roomGroups.map(group => `
-      <section>
-        <h2>${group.title}</h2>
-        <div class="rows">${group.chores.map(c => renderRow(c, false)).join('')}</div>
-      </section>
-    `).join('') || '<div class="empty-state"><p>No chores in this room yet</p></div>'}
+    ${renderGroups(_roomGroups, { showRoom: false })
+      || '<div class="empty-state"><p>No chores in this room yet</p></div>'}
   `);
 }
 
 // Room Management (Create / Edit / Delete / Pause)
 
-let _selectedRoomIcon = 'home';
 
 function showRoomForm(room) {
   const isEdit = !!room;
-  _selectedRoomIcon = room ? room.icon : 'home';
 
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
   overlay.id = 'room-form-overlay';
 
   const sheet = document.createElement('div');
-  sheet.className = 'modal-sheet chore-form-sheet';
+  sheet.className = 'modal-sheet';
   sheet.id = 'room-form-sheet';
 
   sheet.innerHTML = `
     <div class="modal-handle"></div>
     <div class="modal-title">${isEdit ? 'Edit room' : 'New room'}</div>
-
-    <div class="form-group">
-      <label class="form-label">Icon</label>
-      <div class="icon-picker">
-        ${ROOM_ICON_KEYS.map(icon => `
-          <button class="icon-picker-btn ${icon === _selectedRoomIcon ? 'selected' : ''}"
-            data-icon="${icon}" onclick="selectRoomIcon('${icon}')">${renderIcon(icon)}</button>
-        `).join('')}
-      </div>
-    </div>
 
     <div class="form-group">
       <label class="form-label">Name</label>
@@ -897,15 +857,6 @@ function showRoomForm(room) {
   });
 }
 
-function selectRoomIcon(icon) {
-  _selectedRoomIcon = icon;
-  const sheet = document.getElementById('room-form-sheet');
-  if (!sheet) return;
-  sheet.querySelectorAll('.icon-picker-btn').forEach(btn => {
-    btn.classList.toggle('selected', btn.dataset.icon === icon);
-  });
-}
-
 async function submitRoomForm(roomId, isEdit) {
   const name = document.getElementById('room-form-name')?.value?.trim();
 
@@ -917,11 +868,11 @@ async function submitRoomForm(roomId, isEdit) {
 
   try {
     if (isEdit) {
-      await api(`/rooms/${roomId}?${new URLSearchParams({ name, icon: _selectedRoomIcon })}`, { method: 'PUT' });
+      await api(`/rooms/${roomId}?${new URLSearchParams({ name })}`, { method: 'PUT' });
     } else {
       await api('/rooms', {
         method: 'POST',
-        body: JSON.stringify({ name, icon: _selectedRoomIcon }),
+        body: JSON.stringify({ name }),
       });
     }
     dismissRoomForm();
@@ -1073,128 +1024,71 @@ function loadListsView() {
 }
 
 function renderListsView(lists) {
-  const html = `
-    <div class="view-header">
-      <h1>Lists</h1>
-      <button class="icon-btn" onclick="showCreateChecklistForm()" title="New checklist">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="12" y1="5" x2="12" y2="19"></line>
-          <line x1="5" y1="12" x2="19" y2="12"></line>
-        </svg>
-      </button>
+  setContent(`
+    <h1>Lists</h1>
+    <div class="actions">
+      <button class="text-btn" data-key="add-list" onclick="showChecklistForm(null)">New list</button>
     </div>
-
-    ${lists.length > 0 ? lists.map(list => {
-      const statParts = [];
-      if (list.overdue_count > 0) statParts.push(`${list.overdue_count} need attention`);
-      if (list.remaining_minutes > 0) statParts.push(`~${list.remaining_minutes} min to complete`);
-      return `
-      <a href="#" class="card" style="display: block; margin-bottom: var(--space-md); text-decoration: none; color: inherit;"
-         onclick="loadView('lists', '${list.id}'); return false;">
-        <div class="title">${renderIcon(list.icon)} ${list.name}</div>
-        ${list.description ? `<div class="caption mt-sm">${list.description}</div>` : ''}
-        ${statParts.length > 0 ? `<div class="caption mt-sm" style="color:var(--muted)">${statParts.join(' · ')}</div>` : ''}
-      </a>
-    `}).join('') : `
-      <div class="empty-state">
-        <div class="empty-state-icon">${ICON_SVGS.clipboard}</div>
-        <div class="empty-state-text">No checklists yet</div>
+    ${lists.length ? `
+      <div class="rows">
+        ${lists.map(list => renderLinkRow({
+          name: list.name,
+          meta: [
+            esc(list.description),
+            list.due_count ? `${list.due_count} due, ${formatMinutes(list.due_minutes)}` : 'Nothing due',
+          ].filter(Boolean).join('<br>'),
+          key: `list-${list.id}`,
+          onclick: `loadView('lists', '${list.id}')`,
+        })).join('')}
       </div>
-    `}
-  `;
-
-  appContent.innerHTML = html;
+    ` : '<div class="empty-state"><p>Make a list for things like visitors or a holiday</p></div>'}
+  `);
 }
 
 // Checklist Detail
+let _listGroups = [];
+let _removingFromList = false;
+
 function loadChecklistDetail(checklistId) {
-  currentChecklistId = checklistId;
-  return showWhenLoaded('this list', () => api(`/checklists/${checklistId}`), renderChecklistDetail);
+  return showWhenLoaded('this list', () => api(`/checklists/${checklistId}`), (checklist) => {
+    if (_currentChecklist?.id !== checklist.id) _removingFromList = false;
+    checklist.chores = checklist.chores.map(trackChore);
+    if (checklist.chores.length === 0) _removingFromList = false;
+    _currentChecklist = checklist;
+    _listGroups = groupByDue(checklist.chores);
+    renderChecklistDetail();
+  });
 }
 
-function renderChecklistDetail(checklist) {
-  _currentChecklist = checklist;
-  // Track which chores are already in this checklist (for the adder picker)
-  _currentChecklistChoreIds = new Set(checklist.chores.map(c => c.id));
+function toggleListRemoving() {
+  _removingFromList = !_removingFromList;
+  renderChecklistDetail();
+}
 
-  const html = `
-    <div class="view-header">
-      <a href="#" class="back-btn" onclick="loadView('lists'); return false;">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="15 18 9 12 15 6"></polyline>
-        </svg>
-        Lists
-      </a>
-      <div style="display:flex;gap:var(--space-sm)">
-        <button class="icon-btn" onclick="showEditChecklistForm(_currentChecklist)" title="Edit checklist">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-          </svg>
-        </button>
-        <button class="icon-btn" onclick="openChecklistChoreAdder()" title="Add chore">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="12" y1="5" x2="12" y2="19"></line>
-            <line x1="5" y1="12" x2="19" y2="12"></line>
-          </svg>
-        </button>
-        <button class="icon-btn" onclick="deleteChecklist(_currentChecklist.id, _currentChecklist.name)" title="Delete checklist" style="color:var(--late)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="3 6 5 6 21 6"></polyline>
-            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
-            <path d="M10 11v6"></path>
-            <path d="M14 11v6"></path>
-            <path d="M9 6V4h6v2"></path>
-          </svg>
-        </button>
-      </div>
+function renderChecklistDetail() {
+  const list = _currentChecklist;
+  const due = list.chores.filter(c => !c.done_today && c.due_in_days <= 0);
+  const minutes = due.reduce((sum, c) => sum + c.estimated_minutes, 0);
+  setContent(`
+    ${renderBack('lists', 'Lists')}
+    <h1>${esc(list.name)}</h1>
+    <p class="subtitle">
+      ${list.description ? `${esc(list.description)}<br>` : ''}
+      ${due.length ? `${due.length} due, ${formatMinutes(minutes)}` : 'Nothing due'}
+    </p>
+    <div class="actions">
+      ${_removingFromList ? '' : `
+        <button class="text-btn" data-key="add-chores" onclick="openChecklistChoreAdder()">Add chores</button>
+        <button class="text-btn" data-key="edit-list" onclick="showChecklistForm(_currentChecklist)">Edit list</button>
+      `}
+      ${list.chores.length ? `
+        <button class="text-btn" data-key="remove-chores" onclick="toggleListRemoving()">
+          ${_removingFromList ? 'Done' : 'Take chores off'}
+        </button>` : ''}
     </div>
-
-    <div class="checklist-header">
-      <div class="title">${renderIcon(checklist.icon)} ${checklist.name}</div>
-      <div class="caption">${checklist.description}</div>
-      <div class="checklist-meta">
-        <span>~${checklist.remaining_minutes} min to complete</span>
-        <span>${checklist.overdue_count} need attention</span>
-      </div>
-    </div>
-
-    <div id="checklist-items">
-      ${checklist.chores.length === 0 ? `
-        <div class="empty-state" style="padding: var(--space-xl) 0;">
-          <div class="empty-state-icon">+</div>
-          <div class="empty-state-text">Tap + to add chores</div>
-        </div>
-      ` : [...checklist.chores].sort((a, b) => a.days_until_due - b.days_until_due).map(chore => {
-        const isDone = !chore.is_overdue && chore.days_until_due > 0;
-        return `
-          <div class="checklist-item ${isDone ? 'done' : ''}" data-chore-id="${chore.id}">
-            <div class="checklist-check ${isDone ? 'done' : ''}" onclick="completeChore('${chore.id}')">
-              ${isDone ? `
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-                  <polyline points="20 6 9 17 4 12"></polyline>
-                </svg>
-              ` : ''}
-            </div>
-            <div class="checklist-item-info">
-              <div class="checklist-item-name">${chore.name}</div>
-              <div class="checklist-item-meta">
-                ${chore.room_name || 'Whole house'} · ${formatDue(chore.due_in_days).toLowerCase()}
-              </div>
-            </div>
-            <button class="checklist-remove-btn" onclick="removeChoreFromChecklist('${chore.id}')" title="Remove from list">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="18" y1="6" x2="6" y2="18"></line>
-                <line x1="6" y1="6" x2="18" y2="18"></line>
-              </svg>
-            </button>
-          </div>
-        `;
-      }).join('')}
-    </div>
-  `;
-
-  appContent.innerHTML = html;
+    ${renderGroups(_listGroups, { removable: _removingFromList })
+      || '<div class="empty-state"><p>No chores on this list yet</p></div>'}
+  `);
 }
 
 // Duration Confirmation Modal
@@ -1585,54 +1479,40 @@ function loadSettingsView() {
 }
 
 function renderSettingsView(status, appSettings) {
-  const html = `
+  setContent(`
     <h1>Settings</h1>
 
-    <div class="section-header">
-      <span class="section-title">Personalize</span>
-    </div>
-    <div class="settings-panel">
-      <label class="form-label" for="settings-household-name">Your name</label>
-      <input type="text" id="settings-household-name" class="form-input"
-        placeholder="Used in the Home greeting" autocomplete="off"
-        value="${(appSettings.household_name || '').replace(/"/g, '&quot;')}"
-        onblur="saveHouseholdName()" />
+    <div class="rows">
+      ${renderLinkRow({
+        name: 'All chores', key: 'chores', meta: 'Add, change or delete them',
+        onclick: "loadView('settings', 'chores')",
+      })}
+      ${renderLinkRow({
+        name: 'Categories', key: 'categories', meta: 'Vacuuming, dusting, and what shows in Room by room',
+        onclick: "loadView('settings', 'categories')",
+      })}
     </div>
 
-    <div class="section-header" style="margin-top: var(--space-lg);">
-      <span class="section-title">Manage</span>
-    </div>
-    <a href="#" class="settings-row" onclick="loadView('settings', 'categories'); return false;">
-      <span>Categories</span>
-      ${ICON_SVGS.chevronRight}
-    </a>
-    <a href="#" class="settings-row" onclick="loadView('settings', 'chores'); return false;">
-      <span>All chores</span>
-      ${ICON_SVGS.chevronRight}
-    </a>
-
-    <div class="section-header" style="margin-top: var(--space-lg);">
-      <span class="section-title">Vacation mode</span>
-    </div>
-    <div class="settings-panel">
-      <div class="settings-panel-status">
+    <section>
+      <h2>Vacation mode</h2>
+      <p class="hint">${status.is_active
+        ? `On for ${formatVacationDays(status.days_elapsed)}. Chores wait until you're back.`
+        : "Off. Turn it on when you leave, and chores wait until you're back."}</p>
+      <div class="actions">
         ${status.is_active
-          ? `${ICON_SVGS.vacation} Active &mdash; ${formatVacationDays(status.days_elapsed)} paused`
-          : `${ICON_SVGS.vacation} Not active`}
+          ? '<button class="text-btn" data-key="vacation" onclick="showEndVacationModal()">I\'m back</button>'
+          : '<button class="text-btn" data-key="vacation" onclick="showStartVacationModal()">Turn on</button>'}
+        <button class="text-btn" data-key="history" onclick="loadView('settings', 'vacation-history')">Past vacations</button>
       </div>
-      <div class="modal-buttons" style="margin-top: var(--space-md);">
-        ${status.is_active
-          ? `<button class="modal-btn modal-btn-secondary" onclick="showEndVacationModal()">End vacation</button>`
-          : `<button class="modal-btn modal-btn-secondary" onclick="showStartVacationModal()">Start vacation</button>`}
-      </div>
-    </div>
-    <a href="#" class="settings-row" onclick="loadView('settings', 'vacation-history'); return false;">
-      <span>Vacation history</span>
-      ${ICON_SVGS.chevronRight}
-    </a>
-  `;
+    </section>
 
-  appContent.innerHTML = html;
+    <section>
+      <h2><label for="settings-household-name">Your name</label></h2>
+      <p class="hint">Aether greets you with it on Home. Leave it empty if you'd rather not.</p>
+      <input type="text" id="settings-household-name" class="form-input" autocomplete="off"
+        value="${esc(appSettings.household_name)}" onchange="saveHouseholdName()" />
+    </section>
+  `);
 }
 
 async function saveHouseholdName() {
@@ -1655,106 +1535,73 @@ function loadSettingsVacationHistoryView() {
 
 function formatVacationDate(iso) {
   const d = new Date(iso);
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 function renderSettingsVacationHistoryView(entries) {
-  const html = `
-    <div class="view-header">
-      <a href="#" class="back-btn" onclick="loadView('settings'); return false;">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="15 18 9 12 15 6"></polyline>
-        </svg>
-        Vacation history
-      </a>
-    </div>
-
-    ${entries.length === 0 ? `
-      <div class="empty-state">
-        <div class="empty-state-icon">${ICON_SVGS.vacation}</div>
-        <div class="empty-state-text">No vacations logged yet</div>
+  setContent(`
+    ${renderBack('settings', 'Settings')}
+    <h1>Past vacations</h1>
+    ${entries.length ? `
+      <div class="rows">
+        ${entries.map(e => `
+          <div class="row">
+            <span class="row-text">
+              <span class="row-name">${formatVacationDate(e.started_at)} to ${formatVacationDate(e.ended_at)}</span>
+              <span class="row-meta">${formatVacationDays(e.days_elapsed)},
+                ${e.chores_affected} ${e.chores_affected === 1 ? 'chore' : 'chores'} waited</span>
+            </span>
+          </div>
+        `).join('')}
       </div>
-    ` : entries.map(e => `
-      <div class="settings-panel" style="margin-bottom: var(--space-sm);">
-        <div class="settings-panel-status">
-          ${formatVacationDate(e.started_at)} &ndash; ${formatVacationDate(e.ended_at)}
-        </div>
-        <div class="caption mt-sm">${formatVacationDays(e.days_elapsed)} &middot; ${e.chores_affected} chore${e.chores_affected === 1 ? '' : 's'} paused</div>
-      </div>
-    `).join('')}
-  `;
-
-  appContent.innerHTML = html;
+    ` : '<div class="empty-state"><p>None yet</p></div>'}
+  `);
 }
 
 // Category Management
 
-let _selectedCategoryIcon = 'tag';
 let _categoriesCache = [];
 let _currentCategory = null;
 
 function loadSettingsCategoriesView() {
   return showWhenLoaded('categories', () => api('/categories'), (categories) => {
     _categoriesCache = categories;
-    renderSettingsCategoriesView(categories);
+    renderSettingsCategoriesView();
   });
 }
 
-function renderSettingsCategoriesView(categories) {
-  const html = `
-    <div class="view-header">
-      <a href="#" class="back-btn" onclick="loadView('settings'); return false;">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="15 18 9 12 15 6"></polyline>
-        </svg>
-        Categories
-      </a>
-      <button class="icon-btn" onclick="showCategoryForm(null)" title="Add category">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="12" y1="5" x2="12" y2="19"></line>
-          <line x1="5" y1="12" x2="19" y2="12"></line>
-        </svg>
-      </button>
-    </div>
-    <div class="caption mb-lg">The switch decides whether a category pauses during vacation mode. Edit a category to tick it off room by room on Home.</div>
+let _categoriesEditMode = false;
 
-    ${categories.map((cat, i) => `
-      <div class="category-row">
-        <span class="category-row-icon">${renderIcon(cat.icon)}</span>
-        <span class="category-row-name">${cat.name}</span>
-        <label class="switch" title="Pauses by default on vacation">
-          <input type="checkbox" ${cat.is_vacation_pausable_default ? 'checked' : ''}
-            onchange="toggleCategoryPausable('${cat.id}', this.checked)">
-          <span class="switch-track"></span>
-        </label>
-        <div class="category-row-reorder">
-          <button class="icon-btn" ${i === 0 ? 'disabled' : ''} onclick="moveCategory('${cat.id}', -1)">${ICON_SVGS.up}</button>
-          <button class="icon-btn" ${i === categories.length - 1 ? 'disabled' : ''} onclick="moveCategory('${cat.id}', 1)">${ICON_SVGS.down}</button>
-        </div>
-        <button class="icon-btn" onclick='showCategoryForm(${JSON.stringify(cat)})' title="Edit category">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path>
-          </svg>
-        </button>
-      </div>
-    `).join('')}
-  `;
-
-  appContent.innerHTML = html;
+function toggleCategoriesEditMode() {
+  _categoriesEditMode = !_categoriesEditMode;
+  renderSettingsCategoriesView();
 }
 
-async function toggleCategoryPausable(categoryId, checked) {
-  try {
-    await api(`/categories/${categoryId}`, {
-      method: 'PUT',
-      body: JSON.stringify({ is_vacation_pausable_default: checked }),
-    });
-    const cat = _categoriesCache.find(c => c.id === categoryId);
-    if (cat) cat.is_vacation_pausable_default = checked;
-  } catch (err) {
-    showError("Couldn't update category", err);
-    loadSettingsCategoriesView();
-  }
+function renderSettingsCategoriesView() {
+  const categories = _categoriesCache;
+  setContent(`
+    ${renderBack('settings', 'Settings')}
+    <h1>Categories</h1>
+    <div class="actions">
+      <button class="text-btn" data-key="add-category" onclick="showCategoryForm(null)">New category</button>
+      <button class="text-btn" data-key="reorder" onclick="toggleCategoriesEditMode()">
+        ${_categoriesEditMode ? 'Done' : 'Change the order'}
+      </button>
+    </div>
+    <div class="rows">
+      ${categories.map((cat, i) => (_categoriesEditMode
+        ? renderOrderRow(cat, i, categories.length, 'moveCategory')
+        : renderLinkRow({
+          name: cat.name,
+          meta: [
+            cat.room_by_room ? 'Room by room on Home' : null,
+            cat.is_vacation_pausable_default ? 'waits during vacation' : 'continues during vacation',
+          ].filter(Boolean).join(', ').replace(/^./, ch => ch.toUpperCase()),
+          key: `category-${cat.id}`,
+          onclick: `showCategoryForm('${cat.id}')`,
+        }))).join('')}
+    </div>
+  `);
 }
 
 async function moveCategory(categoryId, direction) {
@@ -1765,7 +1612,7 @@ async function moveCategory(categoryId, direction) {
   const reordered = [..._categoriesCache];
   [reordered[index], reordered[swapWith]] = [reordered[swapWith], reordered[index]];
   _categoriesCache = reordered;
-  renderSettingsCategoriesView(_categoriesCache);
+  renderSettingsCategoriesView();
 
   try {
     await api('/categories/reorder', {
@@ -1778,32 +1625,22 @@ async function moveCategory(categoryId, direction) {
   }
 }
 
-function showCategoryForm(category) {
+function showCategoryForm(categoryId) {
+  const category = _categoriesCache.find(c => c.id === categoryId) || null;
   const isEdit = !!category;
-  _currentCategory = category || null;
-  _selectedCategoryIcon = category ? category.icon : 'tag';
+  _currentCategory = category;
 
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
   overlay.id = 'category-form-overlay';
 
   const sheet = document.createElement('div');
-  sheet.className = 'modal-sheet chore-form-sheet';
+  sheet.className = 'modal-sheet';
   sheet.id = 'category-form-sheet';
 
   sheet.innerHTML = `
     <div class="modal-handle"></div>
     <div class="modal-title">${isEdit ? 'Edit category' : 'New category'}</div>
-
-    <div class="form-group">
-      <label class="form-label">Icon</label>
-      <div class="icon-picker">
-        ${CATEGORY_ICON_KEYS.map(icon => `
-          <button class="icon-picker-btn ${icon === _selectedCategoryIcon ? 'selected' : ''}"
-            data-icon="${icon}" onclick="selectCategoryIcon('${icon}')">${renderIcon(icon)}</button>
-        `).join('')}
-      </div>
-    </div>
 
     <div class="form-group">
       <label class="form-label">Name</label>
@@ -1814,22 +1651,22 @@ function showCategoryForm(category) {
     </div>
 
     <div class="form-group">
-      <label class="form-label" style="display:flex;align-items:center;justify-content:space-between;">
-        Pauses by default on vacation
-        <label class="switch">
+      <label class="form-switch">
+        Waits during vacation
+        <span class="switch">
           <input type="checkbox" id="category-form-pausable" ${!category || category.is_vacation_pausable_default ? 'checked' : ''}>
           <span class="switch-track"></span>
-        </label>
+        </span>
       </label>
     </div>
 
     <div class="form-group">
-      <label class="form-label" style="display:flex;align-items:center;justify-content:space-between;">
+      <label class="form-switch">
         Tick off room by room on Home
-        <label class="switch">
+        <span class="switch">
           <input type="checkbox" id="category-form-rounds" ${category?.room_by_room ? 'checked' : ''}>
           <span class="switch-track"></span>
-        </label>
+        </span>
       </label>
     </div>
 
@@ -1862,15 +1699,6 @@ function showCategoryForm(category) {
   });
 }
 
-function selectCategoryIcon(icon) {
-  _selectedCategoryIcon = icon;
-  const sheet = document.getElementById('category-form-sheet');
-  if (!sheet) return;
-  sheet.querySelectorAll('.icon-picker-btn').forEach(btn => {
-    btn.classList.toggle('selected', btn.dataset.icon === icon);
-  });
-}
-
 async function submitCategoryForm(categoryId, isEdit) {
   const name = document.getElementById('category-form-name')?.value?.trim();
   const pausable = document.getElementById('category-form-pausable')?.checked ?? true;
@@ -1884,7 +1712,6 @@ async function submitCategoryForm(categoryId, isEdit) {
   const roomByRoom = document.getElementById('category-form-rounds')?.checked ?? false;
   const body = {
     name,
-    icon: _selectedCategoryIcon,
     is_vacation_pausable_default: pausable,
     room_by_room: roomByRoom,
   };
@@ -1980,83 +1807,71 @@ function renderSettingsChoresView(chores, rooms, categories) {
 
   let listHtml;
   if (chores.length === 0) {
-    listHtml = `
-      <div class="empty-state">
-        <div class="empty-state-icon">${ICON_SVGS.check}</div>
-        <div class="empty-state-text">No chores match these filters</div>
-      </div>
-    `;
+    listHtml = '<div class="empty-state"><p>No chores here</p></div>';
   } else if (groupByRoom) {
-    const groups = {};
-    chores.forEach(c => {
-      const roomName = c.room ? c.room.name : 'Whole house';
-      if (!groups[roomName]) groups[roomName] = [];
-      groups[roomName].push(c);
-    });
-    listHtml = Object.entries(groups).map(([roomName, roomChores]) => `
-      <div class="chore-picker-room">${roomName}</div>
-      ${roomChores.map(c => renderSettingsChoreRow(c)).join('')}
+    // Same order as the Rooms screen, then what belongs to no room
+    const groups = [...rooms, { id: null, name: 'Whole house' }].map(room => ({
+      name: room.name,
+      chores: chores.filter(c => (c.room_id || null) === room.id),
+    }));
+    listHtml = groups.filter(group => group.chores.length).map(group => `
+      <section>
+        <h2>${esc(group.name)}</h2>
+        <div class="rows">${group.chores.map(renderSettingsChoreRow).join('')}</div>
+      </section>
     `).join('');
   } else {
-    listHtml = chores.map(c => renderSettingsChoreRow(c)).join('');
+    listHtml = `<div class="rows">${chores.map(renderSettingsChoreRow).join('')}</div>`;
   }
 
-  const roomOptions = rooms.map(r => `<option value="${r.id}" ${_settingsChoresFilters.room_id === r.id ? 'selected' : ''}>${r.name}</option>`).join('');
-  const categoryOptions = categories.map(c => `<option value="${c.id}" ${_settingsChoresFilters.category_id === c.id ? 'selected' : ''}>${c.name}</option>`).join('');
+  const renderOptions = (items, selected) => items.map(item => `
+    <option value="${item.id}" ${selected === item.id ? 'selected' : ''}>${esc(item.name)}</option>
+  `).join('');
 
-  const html = `
-    <div class="view-header">
-      <a href="#" class="back-btn" onclick="loadView('settings'); return false;">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="15 18 9 12 15 6"></polyline>
-        </svg>
-        All chores
-      </a>
-      <button class="icon-btn" onclick="openChoreCreator()" title="Add chore">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="12" y1="5" x2="12" y2="19"></line>
-          <line x1="5" y1="12" x2="19" y2="12"></line>
-        </svg>
-      </button>
+  setContent(`
+    ${renderBack('settings', 'Settings')}
+    <h1>All chores</h1>
+    <div class="actions">
+      <button class="text-btn" data-key="add-chore"
+        onclick="openChoreCreator(_settingsChoresFilters.room_id || null)">New chore</button>
     </div>
-
-    <div class="chores-filter-bar">
-      <select id="chores-filter-room" class="form-select" onchange="onSettingsChoresFilterChange()">
+    <div class="filters">
+      <select id="chores-filter-room" class="form-select" data-key="filter-room" aria-label="Room"
+        onchange="onSettingsChoresFilterChange()">
         <option value="">All rooms</option>
-        <option value="" disabled>&mdash;</option>
-        ${roomOptions}
+        ${renderOptions(rooms, _settingsChoresFilters.room_id)}
       </select>
-      <select id="chores-filter-category" class="form-select" onchange="onSettingsChoresFilterChange()">
+      <select id="chores-filter-category" class="form-select" data-key="filter-category" aria-label="Category"
+        onchange="onSettingsChoresFilterChange()">
         <option value="">All categories</option>
-        ${categoryOptions}
+        ${renderOptions(categories, _settingsChoresFilters.category_id)}
       </select>
     </div>
-
-    <div id="settings-chore-list">
-      ${listHtml}
-    </div>
-  `;
-
-  appContent.innerHTML = html;
+    ${listHtml}
+  `);
 }
 
 function renderSettingsChoreRow(chore) {
-  return `
-    <button class="chore-picker-item" onclick="openChoreEditor('${chore.id}')">
-      <span class="chore-picker-name">${chore.name}</span>
-      <span class="chore-picker-meta">${chore.category_name || ''} &middot; ${chore.estimated_minutes} min &middot; every ${chore.interval_days}d</span>
-    </button>
-  `;
+  return renderLinkRow({
+    name: chore.name,
+    meta: [
+      esc(chore.category_name),
+      formatMinutes(chore.estimated_minutes),
+      formatInterval(chore.interval_days),
+    ].filter(Boolean).join(', '),
+    key: `chore-${chore.id}`,
+    onclick: `openChoreEditor('${chore.id}')`,
+  });
 }
 
 // Checklist Management
 
 async function removeChoreFromChecklist(choreId) {
   try {
-    await api(`/checklists/${currentChecklistId}/chores/${choreId}`, { method: 'DELETE' });
-    loadChecklistDetail(currentChecklistId);
+    await api(`/checklists/${currentId}/chores/${choreId}`, { method: 'DELETE' });
+    refreshCurrentView();
   } catch (err) {
-    showError("Couldn't remove chore from checklist", err);
+    showError("Couldn't remove the chore", err);
   }
 }
 
@@ -2067,7 +1882,7 @@ async function openChecklistChoreAdder() {
   try {
     const allChores = await api('/chores');
     // Filter to chores not already in the checklist
-    const available = allChores.filter(c => !_currentChecklistChoreIds.has(c.id));
+    const available = allChores.filter(c => !_currentChecklist.chores.some(own => own.id === c.id));
     showChecklistChoreAdder(available);
   } catch (err) {
     showError("Couldn't load chores", err);
@@ -2080,7 +1895,7 @@ function showChecklistChoreAdder(chores) {
   overlay.id = 'checklist-adder-overlay';
 
   const sheet = document.createElement('div');
-  sheet.className = 'modal-sheet chore-form-sheet';
+  sheet.className = 'modal-sheet';
   sheet.id = 'checklist-adder-sheet';
 
   // Group by room
@@ -2092,13 +1907,13 @@ function showChecklistChoreAdder(chores) {
   });
 
   const groupsHtml = Object.entries(groups).map(([roomName, roomChores]) => `
-    <div class="chore-picker-room">${roomName}</div>
+    <h2 class="chore-picker-room">${esc(roomName)}</h2>
     ${roomChores.map(c => `
       <label class="chore-picker-item chore-picker-item-selectable">
         <input type="checkbox" class="chore-picker-checkbox" onchange="toggleChecklistChoreSelection('${c.id}')">
         <span class="chore-picker-info">
           <span class="chore-picker-name">${c.name}</span>
-          <span class="chore-picker-meta">${c.estimated_minutes} min · every ${c.interval_days}d</span>
+          <span class="chore-picker-meta">${formatMinutes(c.estimated_minutes)}, ${formatInterval(c.interval_days)}</span>
         </span>
       </label>
     `).join('')}
@@ -2145,13 +1960,13 @@ async function confirmChecklistChoreAdd() {
   if (choreIds.length === 0) return;
   dismissChecklistAdder();
   try {
-    await api(`/checklists/${currentChecklistId}/chores/bulk`, {
+    await api(`/checklists/${currentId}/chores/bulk`, {
       method: 'POST',
       body: JSON.stringify({ chore_ids: choreIds }),
     });
-    loadChecklistDetail(currentChecklistId);
+    refreshCurrentView();
   } catch (err) {
-    showError("Couldn't add chores to checklist", err);
+    showError("Couldn't add chores to this list", err);
   }
 }
 
@@ -2164,51 +1979,39 @@ function dismissChecklistAdder() {
   setTimeout(() => { overlay.remove(); sheet.remove(); }, 300);
 }
 
-// Create Checklist
+// Create / Edit / Delete a checklist
 
-let _selectedChecklistIcon = 'clipboard';
-
-function showCreateChecklistForm() {
-  _selectedChecklistIcon = 'clipboard';
-
+function showChecklistForm(checklist) {
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
   overlay.id = 'checklist-form-overlay';
 
   const sheet = document.createElement('div');
-  sheet.className = 'modal-sheet chore-form-sheet';
+  sheet.className = 'modal-sheet';
   sheet.id = 'checklist-form-sheet';
-
   sheet.innerHTML = `
     <div class="modal-handle"></div>
-    <div class="modal-title">New checklist</div>
+    <div class="modal-title">${checklist ? 'Edit list' : 'New list'}</div>
 
     <div class="form-group">
-      <label class="form-label">Icon</label>
-      <div class="icon-picker">
-        ${CHECKLIST_ICON_KEYS.map(icon => `
-          <button class="icon-picker-btn ${icon === _selectedChecklistIcon ? 'selected' : ''}"
-            data-icon="${icon}" onclick="selectChecklistIcon('${icon}')">${renderIcon(icon)}</button>
-        `).join('')}
-      </div>
-    </div>
-
-    <div class="form-group">
-      <label class="form-label">Name</label>
+      <label class="form-label" for="checklist-form-name">Name</label>
       <input type="text" id="checklist-form-name" class="form-input"
-        placeholder="e.g. Parents visiting"
-        autocomplete="off" />
+        value="${esc(checklist?.name)}" placeholder="e.g. Parents visiting" autocomplete="off" />
     </div>
 
     <div class="form-group">
-      <label class="form-label">Description <span style="color:var(--muted);font-size:var(--font-size-caption);">(optional)</span></label>
+      <label class="form-label" for="checklist-form-desc">Description, if you like</label>
       <input type="text" id="checklist-form-desc" class="form-input"
-        placeholder="e.g. Get the house ready for guests"
-        autocomplete="off" />
+        value="${esc(checklist?.description)}" autocomplete="off" />
     </div>
 
-    <div class="modal-buttons" style="margin-top: var(--space-lg);">
-      <button class="modal-btn modal-btn-primary" onclick="submitCreateChecklist()">Create</button>
+    <div class="modal-buttons">
+      <button class="modal-btn modal-btn-primary" onclick="submitChecklistForm('${checklist?.id || ''}')">
+        ${checklist ? 'Save changes' : 'Make list'}
+      </button>
+      ${checklist ? `
+        <button class="modal-btn chore-delete-btn" onclick="confirmDeleteChecklist()">Delete list</button>
+      ` : ''}
       <button class="modal-btn modal-btn-tertiary" onclick="dismissChecklistForm()">Cancel</button>
     </div>
   `;
@@ -2220,38 +2023,59 @@ function showCreateChecklistForm() {
   requestAnimationFrame(() => {
     overlay.classList.add('visible');
     sheet.classList.add('visible');
-    const nameInput = document.getElementById('checklist-form-name');
-    if (nameInput) nameInput.focus();
+    if (!checklist) document.getElementById('checklist-form-name')?.focus();
   });
 }
 
-function selectChecklistIcon(icon) {
-  _selectedChecklistIcon = icon;
-  document.querySelectorAll('.icon-picker-btn').forEach(btn => {
-    btn.classList.toggle('selected', btn.dataset.icon === icon);
-  });
-}
-
-async function submitCreateChecklist() {
-  const name = document.getElementById('checklist-form-name')?.value?.trim();
-  const description = document.getElementById('checklist-form-desc')?.value?.trim() || '';
-
+async function submitChecklistForm(checklistId) {
+  const nameInput = document.getElementById('checklist-form-name');
+  const name = nameInput.value.trim();
+  const description = document.getElementById('checklist-form-desc').value.trim();
   if (!name) {
-    const nameInput = document.getElementById('checklist-form-name');
-    if (nameInput) { nameInput.focus(); nameInput.style.borderColor = 'var(--late)'; }
+    nameInput.focus();
+    nameInput.style.borderColor = 'var(--late)';
     return;
   }
 
   try {
-    const newList = await api('/checklists', {
-      method: 'POST',
-      body: JSON.stringify({ name, description, icon: _selectedChecklistIcon, chore_ids: [] }),
-    });
+    if (checklistId) {
+      await api(`/checklists/${checklistId}`, {
+        method: 'PUT',
+        body: JSON.stringify({ name, description }),
+      });
+      refreshCurrentView();
+    } else {
+      const list = await api('/checklists', {
+        method: 'POST',
+        body: JSON.stringify({ name, description, chore_ids: [] }),
+      });
+      loadView('lists', list.id); // Straight in, to add chores
+    }
     dismissChecklistForm();
-    // Navigate straight into the new checklist so user can add chores
-    loadView('lists', newList.id);
   } catch (err) {
-    showError("Couldn't create checklist", err);
+    showError("Couldn't save this list", err);
+  }
+}
+
+function confirmDeleteChecklist() {
+  document.getElementById('checklist-form-sheet').innerHTML = `
+    <div class="modal-handle"></div>
+    <div class="modal-title">Delete this list?</div>
+    <div class="modal-subtitle">${esc(_currentChecklist.name)} will be gone for good. Its chores stay.</div>
+    <div class="modal-buttons">
+      <button class="modal-btn modal-btn-primary chore-delete-btn" onclick="deleteChecklist()">Yes, delete</button>
+      <button class="modal-btn modal-btn-tertiary" onclick="dismissChecklistForm()">Cancel</button>
+    </div>
+  `;
+}
+
+async function deleteChecklist() {
+  try {
+    await api(`/checklists/${_currentChecklist.id}`, { method: 'DELETE' });
+    dismissChecklistForm();
+    loadView('lists');
+  } catch (err) {
+    showError("Couldn't delete this list", err);
   }
 }
 
@@ -2262,98 +2086,6 @@ function dismissChecklistForm() {
   overlay.classList.remove('visible');
   sheet.classList.remove('visible');
   setTimeout(() => { overlay.remove(); sheet.remove(); }, 300);
-}
-
-// Edit Checklist
-
-function showEditChecklistForm(checklist) {
-  _selectedChecklistIcon = checklist.icon || 'clipboard';
-
-  const overlay = document.createElement('div');
-  overlay.className = 'modal-overlay';
-  overlay.id = 'checklist-form-overlay';
-
-  const sheet = document.createElement('div');
-  sheet.className = 'modal-sheet chore-form-sheet';
-  sheet.id = 'checklist-form-sheet';
-
-  sheet.innerHTML = `
-    <div class="modal-handle"></div>
-    <div class="modal-title">Edit checklist</div>
-
-    <div class="form-group">
-      <label class="form-label">Icon</label>
-      <div class="icon-picker">
-        ${CHECKLIST_ICON_KEYS.map(icon => `
-          <button class="icon-picker-btn ${icon === _selectedChecklistIcon ? 'selected' : ''}"
-            data-icon="${icon}" onclick="selectChecklistIcon('${icon}')">${renderIcon(icon)}</button>
-        `).join('')}
-      </div>
-    </div>
-
-    <div class="form-group">
-      <label class="form-label">Name</label>
-      <input type="text" id="checklist-form-name" class="form-input"
-        value="${checklist.name.replace(/"/g, '&quot;')}"
-        autocomplete="off" />
-    </div>
-
-    <div class="form-group">
-      <label class="form-label">Description <span style="color:var(--muted);font-size:var(--font-size-caption);">(optional)</span></label>
-      <input type="text" id="checklist-form-desc" class="form-input"
-        value="${(checklist.description || '').replace(/"/g, '&quot;')}"
-        autocomplete="off" />
-    </div>
-
-    <div class="modal-buttons" style="margin-top: var(--space-lg);">
-      <button class="modal-btn modal-btn-primary" onclick="submitEditChecklist('${checklist.id}')">Save</button>
-      <button class="modal-btn modal-btn-tertiary" onclick="dismissChecklistForm()">Cancel</button>
-    </div>
-  `;
-
-  document.body.appendChild(overlay);
-  document.body.appendChild(sheet);
-  overlay.addEventListener('click', dismissChecklistForm);
-
-  requestAnimationFrame(() => {
-    overlay.classList.add('visible');
-    sheet.classList.add('visible');
-    const nameInput = document.getElementById('checklist-form-name');
-    if (nameInput) nameInput.focus();
-  });
-}
-
-async function submitEditChecklist(checklistId) {
-  const name = document.getElementById('checklist-form-name')?.value?.trim();
-  const description = document.getElementById('checklist-form-desc')?.value?.trim() || '';
-
-  if (!name) {
-    const nameInput = document.getElementById('checklist-form-name');
-    if (nameInput) { nameInput.focus(); nameInput.style.borderColor = 'var(--late)'; }
-    return;
-  }
-
-  try {
-    await api(`/checklists/${checklistId}`, {
-      method: 'PUT',
-      body: JSON.stringify({ name, description, icon: _selectedChecklistIcon }),
-    });
-    dismissChecklistForm();
-    loadChecklistDetail(checklistId);
-  } catch (err) {
-    showError("Couldn't update checklist", err);
-  }
-}
-
-async function deleteChecklist(checklistId, checklistName) {
-  if (!confirm(`Delete "${checklistName}"? This cannot be undone.`)) return;
-
-  try {
-    await api(`/checklists/${checklistId}`, { method: 'DELETE' });
-    loadView('lists');
-  } catch (err) {
-    showError("Couldn't delete checklist", err);
-  }
 }
 
 // Chore Management (Create / Edit / Delete)
@@ -2391,7 +2123,7 @@ function showChoreForm(chore, rooms, categories, defaultRoomId = null) {
   overlay.id = 'chore-form-overlay';
 
   const sheet = document.createElement('div');
-  sheet.className = 'modal-sheet chore-form-sheet';
+  sheet.className = 'modal-sheet';
   sheet.id = 'chore-form-sheet';
 
   const selectedRoom = chore ? chore.room_id : defaultRoomId;
@@ -2429,11 +2161,11 @@ function showChoreForm(chore, rooms, categories, defaultRoomId = null) {
     </div>
 
     <div class="form-group">
-      <label class="form-label">Vacation pausing</label>
+      <label class="form-label">During vacation</label>
       <select id="chore-form-vacation-override" class="form-select">
-        <option value="" ${!chore || !chore.vacation_override ? 'selected' : ''}>Use category default</option>
-        <option value="force_pause" ${chore && chore.vacation_override === 'force_pause' ? 'selected' : ''}>Always pause</option>
-        <option value="force_exclude" ${chore && chore.vacation_override === 'force_exclude' ? 'selected' : ''}>Never pause</option>
+        <option value="" ${!chore || !chore.vacation_override ? 'selected' : ''}>Same as its category</option>
+        <option value="force_pause" ${chore && chore.vacation_override === 'force_pause' ? 'selected' : ''}>Always waits</option>
+        <option value="force_exclude" ${chore && chore.vacation_override === 'force_exclude' ? 'selected' : ''}>Never waits</option>
       </select>
     </div>
 
@@ -2573,75 +2305,3 @@ function dismissChoreForm() {
   sheet.classList.remove('visible');
   setTimeout(() => { overlay.remove(); sheet.remove(); }, 300);
 }
-
-// Expose functions globally
-window.loadHomeView = loadHomeView;
-window.loadRoomsView = loadRoomsView;
-window.loadListsView = loadListsView;
-window.loadRoomDetail = loadRoomDetail;
-window.loadChecklistDetail = loadChecklistDetail;
-window.toggleChore = toggleChore;
-window.toggleRound = toggleRound;
-window.toggleTimeChoice = toggleTimeChoice;
-window.chooseTime = chooseTime;
-window.refreshCurrentView = refreshCurrentView;
-window.completeChore = completeChore;
-window.confirmDuration = confirmDuration;
-window.dismissDurationModal = dismissDurationModal;
-window.showDurationAdjust = showDurationAdjust;
-window.stepDuration = stepDuration;
-window.submitDurationAdjust = submitDurationAdjust;
-window.showIntervalConfirmation = showIntervalConfirmation;
-window.showIntervalAdjust = showIntervalAdjust;
-window.stepInterval = stepInterval;
-window.submitIntervalAdjust = submitIntervalAdjust;
-window.confirmInterval = confirmInterval;
-window.dismissIntervalModal = dismissIntervalModal;
-window.openChoreEditor = openChoreEditor;
-window.openChoreCreator = openChoreCreator;
-window.stepFormValue = stepFormValue;
-window.submitChoreForm = submitChoreForm;
-window.confirmDeleteChore = confirmDeleteChore;
-window.deleteChore = deleteChore;
-window.dismissChoreForm = dismissChoreForm;
-window.removeChoreFromChecklist = removeChoreFromChecklist;
-window.openChecklistChoreAdder = openChecklistChoreAdder;
-window.toggleChecklistChoreSelection = toggleChecklistChoreSelection;
-window.confirmChecklistChoreAdd = confirmChecklistChoreAdd;
-window.dismissChecklistAdder = dismissChecklistAdder;
-window.showCreateChecklistForm = showCreateChecklistForm;
-window.selectChecklistIcon = selectChecklistIcon;
-window.submitCreateChecklist = submitCreateChecklist;
-window.dismissChecklistForm = dismissChecklistForm;
-window.showEditChecklistForm = showEditChecklistForm;
-window.submitEditChecklist = submitEditChecklist;
-window.deleteChecklist = deleteChecklist;
-window.showStartVacationModal = showStartVacationModal;
-window.confirmStartVacation = confirmStartVacation;
-window.showEndVacationModal = showEndVacationModal;
-window.confirmEndVacation = confirmEndVacation;
-window.dismissVacationModal = dismissVacationModal;
-window.toggleRoomsEditMode = toggleRoomsEditMode;
-window.moveRoom = moveRoom;
-window.showRoomForm = showRoomForm;
-window.selectRoomIcon = selectRoomIcon;
-window.submitRoomForm = submitRoomForm;
-window.confirmDeleteRoom = confirmDeleteRoom;
-window.deleteRoomConfirmed = deleteRoomConfirmed;
-window.dismissRoomForm = dismissRoomForm;
-window.showPauseRoomModal = showPauseRoomModal;
-window.confirmPauseRoom = confirmPauseRoom;
-window.showUnpauseRoomModal = showUnpauseRoomModal;
-window.confirmUnpauseRoom = confirmUnpauseRoom;
-window.dismissRoomPauseModal = dismissRoomPauseModal;
-window.loadView = loadView;
-window.toggleCategoryPausable = toggleCategoryPausable;
-window.moveCategory = moveCategory;
-window.showCategoryForm = showCategoryForm;
-window.selectCategoryIcon = selectCategoryIcon;
-window.submitCategoryForm = submitCategoryForm;
-window.confirmDeleteCategory = confirmDeleteCategory;
-window.deleteCategoryConfirmed = deleteCategoryConfirmed;
-window.dismissCategoryForm = dismissCategoryForm;
-window.onSettingsChoresFilterChange = onSettingsChoresFilterChange;
-window.saveHouseholdName = saveHouseholdName;

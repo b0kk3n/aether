@@ -112,7 +112,14 @@ class ChecklistService:
                             AND julianday('now', 'localtime') - julianday(COALESCE(c.last_completed_at, c.created_at)) > c.interval_days + c.effective_paused_days
                             THEN c.estimated_minutes ELSE 0
                         END
-                    ), 0) as remaining_minutes
+                    ), 0) as remaining_minutes,
+                    COALESCE(SUM(
+                        julianday(COALESCE(c.last_completed_at, c.created_at)) + c.interval_days + c.effective_paused_days < julianday('now', 'localtime', 'start of day', '+1 day')
+                    ), 0) as due_count,
+                    COALESCE(SUM(
+                        CASE WHEN julianday(COALESCE(c.last_completed_at, c.created_at)) + c.interval_days + c.effective_paused_days < julianday('now', 'localtime', 'start of day', '+1 day')
+                            THEN c.estimated_minutes END
+                    ), 0) as due_minutes
                 FROM checklists cl
                 LEFT JOIN checklist_chores cc ON cl.id = cc.checklist_id
                 LEFT JOIN chores_effective c ON cc.chore_id = c.id AND c.is_active = 1
@@ -131,6 +138,8 @@ class ChecklistService:
                 total_minutes=row["total_minutes"] or 0,
                 overdue_count=row["overdue_count"] or 0,
                 remaining_minutes=row["remaining_minutes"] or 0,
+                due_count=row["due_count"],
+                due_minutes=row["due_minutes"],
             )
             for row in rows
         ]
@@ -184,6 +193,8 @@ class ChecklistService:
             total_minutes=total_minutes,
             remaining_minutes=remaining_minutes,
             overdue_count=overdue_count,
+            due_count=sum(c.due_in_days <= 0 for c in chores),
+            due_minutes=sum(c.estimated_minutes for c in chores if c.due_in_days <= 0),
         )
 
     @staticmethod

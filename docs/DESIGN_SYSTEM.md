@@ -49,9 +49,19 @@ Body 18px, secondary 15px. Weight 500 only for the active tab in the bottom bar.
 - **Text button**: an underlined word, for actions that belong to the page.
 - **Notice**: a message at the bottom when something couldn't be saved.
 
+- **Link row**: a row that opens a screen or a form, with a small chevron.
+- **Sheet**: forms and questions slide up from the bottom. From 900px wide they
+  are a dialog in the middle.
+
+**Wide screens.** From 900px the menu moves to the left and Home gets two columns.
+
+**App icon.** An A above a freshness line, on ink. Files in `static/icons/`, and
+`icon.png` in the root for the Home Assistant add-on store.
+
 **Behavior.**
 
-- Icons only where a word doesn't fit. The bottom bar is text.
+- Icons only where a word doesn't fit. The menu is text. Rooms, categories and
+  lists no longer show an icon. Their stored `icon` value is kept but unused.
 - Ticking and undoing are optimistic: the change shows at once, is saved in the
   background, and goes back with a notice if saving fails. Lists keep their order
   until the screen is opened again. All other writes reload the screen.

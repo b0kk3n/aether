@@ -218,3 +218,24 @@ def test_upgrading_from_0_8_keeps_data_and_adds_the_rounds(tmp_path, monkeypatch
     assert [c.id for c in CategoryService.get_room_by_room()] == ["vacuum", "declutter", "mop"]
     assert len(ChoreService.get_completion_history(chore.id)) == 1
     assert _round("vacuum").chores[0].done_today
+
+
+# --- Lists --------------------------------------------------------------
+
+def test_lists_count_what_is_due_today_or_earlier(client):
+    chores = [_chore("Late", due_in=-2, minutes=5), _chore("Today", minutes=20), _chore("Later", due_in=2)]
+    created = client.post("/api/checklists", json={
+        "name": "Visitors", "chore_ids": [c.id for c in chores],
+    }).json()
+    client.post("/api/checklists", json={"name": "Empty", "chore_ids": []})
+
+    overview = {c["name"]: (c["due_count"], c["due_minutes"]) for c in client.get("/api/checklists").json()}
+    assert overview == {"Visitors": (2, 25), "Empty": (0, 0)}
+    detail = client.get(f"/api/checklists/{created['id']}").json()
+    assert (detail["due_count"], detail["due_minutes"]) == (2, 25)
+
+
+def test_every_app_icon_exists(client):
+    manifest = client.get("/static/manifest.json").json()
+    for path in [i["src"] for i in manifest["icons"]] + ["/static/icons/apple-touch-icon.png"]:
+        assert client.get(path).status_code == 200

@@ -72,6 +72,15 @@ class TestSuggestionGating:
         assert suggestions[0].sample_size == 4
         assert suggestions[0].suggested_interval_days == 3
 
+    def test_tapping_twice_counts_as_one_restock(self, db):
+        """Two taps seconds apart used to look like a near-zero gap, which
+        ruled out a suggestion for that product for good."""
+        product = ProductService.create(ProductCreate(name="Yogurt"))
+        for days_ago in (6, 3.001, 3, 0):
+            _restock_at(product.id, days_ago)
+        suggestions = ProductService.get_interval_suggestions()
+        assert [s.suggested_interval_days for s in suggestions] == [3]
+
     def test_set_status_logs_a_restock(self, db):
         """set_status(IN_STOCK) is the real-world path (grocery check-off,
         checklist walk, manual postpone) that feeds this - not a direct

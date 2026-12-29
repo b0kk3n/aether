@@ -9,14 +9,20 @@ Simplified model focused purely on "what's low or out at home":
 
 from datetime import datetime, timedelta
 from enum import Enum
-from typing import Optional
-from pydantic import BaseModel, Field, computed_field
+from typing import Annotated, Optional
+from pydantic import BaseModel, Field, StringConstraints, computed_field
 import uuid
 
 
 def generate_id() -> str:
     """Generate a short unique ID."""
     return str(uuid.uuid4())[:8]
+
+
+# What people type. Only used on incoming data, so a value stored before these
+# limits existed can still be read.
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+IntervalDays = Annotated[int, Field(ge=1, le=3650)]
 
 
 class ProductStatus(str, Enum):
@@ -38,13 +44,14 @@ class CategoryBase(BaseModel):
 
 
 class CategoryCreate(CategoryBase):
-    """Model for creating a category."""
-    pass
+    """Model for creating a category. Without a sort_order it goes last."""
+    name: Name
+    sort_order: Optional[int] = None
 
 
 class CategoryUpdate(BaseModel):
     """Model for updating a category."""
-    name: Optional[str] = None
+    name: Optional[Name] = None
     icon: Optional[str] = None
     sort_order: Optional[int] = None
 
@@ -53,9 +60,6 @@ class Category(CategoryBase):
     """A user-editable, storage-oriented product category."""
     id: str = Field(default_factory=generate_id)
     created_at: datetime = Field(default_factory=datetime.now)
-
-    class Config:
-        from_attributes = True
 
 
 # =============================================================================
@@ -71,7 +75,8 @@ class ProductBase(BaseModel):
 
 class ProductCreate(ProductBase):
     """Model for creating a product."""
-    pass
+    name: Name
+    interval_days: Optional[IntervalDays] = None
 
 
 class ProductUpdate(BaseModel):
@@ -80,9 +85,9 @@ class ProductUpdate(BaseModel):
     Never touches status/last_checked - those change only through
     ProductService.set_status().
     """
-    name: Optional[str] = None
+    name: Optional[Name] = None
     category_id: Optional[str] = None
-    interval_days: Optional[int] = None
+    interval_days: Optional[IntervalDays] = None
 
 
 class ProductStatusUpdate(BaseModel):
@@ -111,9 +116,6 @@ class Product(ProductBase):
     category_icon: Optional[str] = None
 
     created_at: datetime = Field(default_factory=datetime.now)
-
-    class Config:
-        from_attributes = True
 
     # These are all derived from stored fields, computed fresh on every
     # read/response - never written back to the DB. @computed_field is
@@ -195,7 +197,7 @@ class IntervalSuggestion(BaseModel):
 
 class GroceryListItemCreate(BaseModel):
     """Model for adding a line to the grocery list."""
-    raw_text: str
+    raw_text: Name
 
 
 class GroceryListItem(BaseModel):
@@ -215,9 +217,6 @@ class GroceryListItem(BaseModel):
 
     created_at: datetime = Field(default_factory=datetime.now)
 
-    class Config:
-        from_attributes = True
-
     @property
     def is_linked(self) -> bool:
         return self.product_id is not None
@@ -236,12 +235,13 @@ class ChecklistBase(BaseModel):
 
 class ChecklistCreate(ChecklistBase):
     """Model for creating a checklist."""
+    name: Name
     product_ids: list[str] = []
 
 
 class ChecklistUpdate(BaseModel):
     """Model for updating a checklist."""
-    name: Optional[str] = None
+    name: Optional[Name] = None
     description: Optional[str] = None
     icon: Optional[str] = None
     product_ids: Optional[list[str]] = None
@@ -259,9 +259,6 @@ class Checklist(ChecklistBase):
     out_count: int = 0
     low_count: int = 0
     in_stock_count: int = 0
-
-    class Config:
-        from_attributes = True
 
 
 class ChecklistWithProducts(Checklist):

@@ -17,7 +17,10 @@ def main():
 
     What's low or out at home, so it doesn't have to live in your head.
     """
-    pass
+    from pantry.core import init_db, migrate_db
+
+    init_db()
+    migrate_db()
 
 
 @main.command()
@@ -89,7 +92,7 @@ def grocery_list():
         return
 
     for item in items:
-        tag = f"[cyan]linked[/cyan]" if item.is_linked else "[dim]free text[/dim]"
+        tag = "[cyan]linked[/cyan]" if item.is_linked else "[dim]free text[/dim]"
         console.print(f"  · {item.raw_text} ({tag})")
 
 
@@ -123,7 +126,7 @@ def checklists():
     table.add_column("In Stock", justify="center", style="green")
 
     for cl in lists:
-        table.add_row(cl.id, f"{cl.icon} {cl.name}", str(cl.out_count), str(cl.low_count), str(cl.in_stock_count))
+        table.add_row(cl.id, cl.name, str(cl.out_count), str(cl.low_count), str(cl.in_stock_count))
 
     console.print(table)
 

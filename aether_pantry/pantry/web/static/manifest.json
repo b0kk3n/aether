@@ -4,8 +4,8 @@
   "description": "What's low or out at home, so it doesn't have to live in your head.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0D0D0D",
-  "theme_color": "#0D0D0D",
+  "background_color": "#E9E3DB",
+  "theme_color": "#E9E3DB",
   "orientation": "portrait-primary",
   "icons": [
     {

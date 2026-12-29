@@ -108,12 +108,16 @@ CREATE TABLE IF NOT EXISTS restock_log (
 CREATE INDEX IF NOT EXISTS idx_restock_log_product_id ON restock_log(product_id);
 
 -- Grocery list: a live to-buy queue, not a log. Each line is either
--- linked to a product (matched by name at add time) or free text.
+-- linked to a product (matched by name at add time) or free text. A
+-- checked-off line is hidden and kept for a day, so a mis-tap can be undone;
+-- undo_state (JSON) is what checking off changed on the linked product.
 CREATE TABLE IF NOT EXISTS grocery_list_items (
     id TEXT PRIMARY KEY,
     raw_text TEXT NOT NULL,
     product_id TEXT REFERENCES products(id) ON DELETE SET NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    checked_off_at TEXT,
+    undo_state TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_grocery_items_product_id ON grocery_list_items(product_id);
 
@@ -161,8 +165,13 @@ CREATE TABLE IF NOT EXISTS vacation_log (
 # Product.effective_status Python property (see core/models.py), not SQL -
 # this view only supplies the effective_paused_days a Python property can't
 # derive without a second round trip against vacation_state.
+#
+# Timestamps are stored in local time, so 'now' has to be local too. A product
+# restocked during the vacation only pauses from that restock onwards.
+# Recreated on every start, so a changed definition reaches existing installs.
 PRODUCTS_EFFECTIVE_VIEW_SQL = """
-CREATE VIEW IF NOT EXISTS products_effective AS
+DROP VIEW IF EXISTS products_effective;
+CREATE VIEW products_effective AS
 SELECT
     p.*,
     cat.name AS cat_name,
@@ -170,7 +179,9 @@ SELECT
     CASE
         WHEN (SELECT is_active FROM vacation_state WHERE id = 1) = 1
         THEN p.vacation_offset_days
-             + (julianday('now') - julianday((SELECT started_at FROM vacation_state WHERE id = 1)))
+             + MAX(0, julianday('now', 'localtime') - MAX(
+                 julianday((SELECT started_at FROM vacation_state WHERE id = 1)),
+                 julianday(p.last_checked)))
         ELSE p.vacation_offset_days
     END AS effective_paused_days
 FROM products p
@@ -230,7 +241,7 @@ def set_schema_version(conn: sqlite3.Connection, version: int):
 
 
 # Current schema version
-CURRENT_SCHEMA_VERSION = 2
+CURRENT_SCHEMA_VERSION = 3
 
 
 def migrate_db():
@@ -262,3 +273,22 @@ def migrate_db():
                 CREATE INDEX IF NOT EXISTS idx_restock_log_product_id ON restock_log(product_id);
             """)
             set_schema_version(conn, 2)
+
+        if current_version < 3:
+            # v3: undo for checked-off grocery lines
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(grocery_list_items)")}
+            for column in ("checked_off_at", "undo_state"):
+                if column not in columns:
+                    conn.execute(f"ALTER TABLE grocery_list_items ADD COLUMN {column} TEXT")
+
+            # Restocking used to keep the days of past vacations, which made
+            # intervals longer for good. Keep only pauses since the last restock.
+            conn.execute("""
+                UPDATE products SET vacation_offset_days = COALESCE((
+                    SELECT SUM(MAX(0, julianday(v.ended_at)
+                        - MAX(julianday(v.started_at), julianday(products.last_checked))))
+                    FROM vacation_log v
+                ), 0)
+                WHERE vacation_offset_days > 0
+            """)
+            set_schema_version(conn, 3)

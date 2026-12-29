@@ -2,10 +2,8 @@
  * Aether Pantry
  * Main application JavaScript
  *
- * Independent from the sibling Aether (chores) app.js - same interaction
- * conventions (hash routing, ingress base derivation, api() wrapper, modal
- * pattern) per docs/DESIGN_SYSTEM.md, but hand-authored separately with no
- * shared import.
+ * Looks and behaves like the sibling Aether app (see docs/DESIGN_SYSTEM.md),
+ * but is written separately, with no shared code.
  */
 
 // When served via HA ingress, window.AETHER_PANTRY_BASE is injected server-side.
@@ -16,904 +14,1208 @@ const API_BASE = (window.AETHER_PANTRY_BASE != null && window.AETHER_PANTRY_BASE
     ? window.AETHER_PANTRY_BASE + '/api'
     : window.location.pathname.replace(/\/+$/, '') + '/api';
 
-// Icon system - inline SVG only, no icon fonts/network fetches. Keys are
-// stored as plain strings in the DB (e.g. category.icon = "produce").
-// renderIcon() falls back to printing the raw string for any unknown value.
 const ICON_SVGS = {
-  // UI icons
-  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>',
-  warning: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg>',
-  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>',
-  pencil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"></path></svg>',
-  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>',
-  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>',
-  chevronRight: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>',
-  cart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>',
-  box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5 9 5 9-5z"></path><path d="M3 8v8l9 5 9-5V8"></path><line x1="12" y1="13" x2="12" y2="21"></line></svg>',
-  clipboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3" width="12" height="18" rx="2"></rect><rect x="9" y="1.5" width="6" height="3" rx="1"></rect><line x1="9" y1="11" x2="15" y2="11"></line><line x1="9" y1="15" x2="15" y2="15"></line></svg>',
-  pause: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>',
-  play: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>',
-  tag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41L11 3.83A2 2 0 0 0 9.59 3.24L4 3a1 1 0 0 0-1 1l.24 5.59a2 2 0 0 0 .59 1.41l9.58 9.58a2 2 0 0 0 2.83 0l4.35-4.35a2 2 0 0 0 0-2.82z"></path><circle cx="7.5" cy="7.5" r="1"></circle></svg>',
-  // Category icons
-  produce: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a7 7 0 0 0 7-7c0-4-3-6-3-6s-1 2-4 2-4-2-4-2-3 2-3 6a7 7 0 0 0 7 7z"></path><path d="M12 8V4"></path><path d="M12 4c1-1 2-1.5 3-1"></path></svg>',
-  dairy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2h6v4l2 3v11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V9l2-3z"></path><line x1="7" y1="13" x2="17" y2="13"></line></svg>',
-  meat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 13a5 5 0 1 0-5-5c0 2 1 3 0 5s-4 3-4 6a4 4 0 0 0 7 2.6"></path><line x1="19" y1="19" x2="21.5" y2="21.5"></line></svg>',
-  jar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="8" width="12" height="13" rx="2"></rect><path d="M8 8V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v3"></path><line x1="6" y1="13" x2="18" y2="13"></line></svg>',
-  spice: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8h8l-1 13a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z"></path><path d="M9 8V5a3 3 0 0 1 6 0v3"></path><line x1="10" y1="12" x2="10.01" y2="12"></line><line x1="14" y1="12" x2="14.01" y2="12"></line><line x1="12" y1="15" x2="12.01" y2="15"></line></svg>',
-  spray: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 22V10a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v12z"></path><path d="M11 8V5h4l2-2"></path><line x1="4" y1="10" x2="6" y2="10"></line><line x1="4" y1="14" x2="6" y2="14"></line></svg>',
-  household: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>',
-  snowflake: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="2" x2="12" y2="22"></line><line x1="4.9" y1="4.9" x2="19.1" y2="19.1"></line><line x1="4.9" y1="19.1" x2="19.1" y2="4.9"></line><line x1="2" y1="12" x2="22" y2="12"></line></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>',
+  close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"></path></svg>',
+  chevronRight: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>',
 };
 
-const CATEGORY_ICON_KEYS = ['produce', 'dairy', 'meat', 'jar', 'spice', 'spray', 'household', 'snowflake', 'tag', 'box'];
-const CHECKLIST_ICON_KEYS = ['clipboard', 'cart', 'box', 'jar', 'tag', 'household'];
-
-function renderIcon(key, extraClass = '') {
-  if (key && ICON_SVGS[key]) {
-    return `<span class="icon ${extraClass}">${ICON_SVGS[key]}</span>`;
-  }
-  return `<span class="icon icon-emoji ${extraClass}">${key || ''}</span>`;
-}
+const STATUSES = ['in_stock', 'low', 'out'];
+const STATUS_SHORT = { in_stock: 'In', low: 'Low', out: 'Out' };
+const STATUS_LABELS = { in_stock: 'In stock', low: 'Low', out: 'Out' };
+const MAX_INTERVAL_DAYS = 3650; // Same limit as IntervalDays in core/models.py
 
 // State
 let currentView = 'grocery';
-let currentChecklistId = null;
-let _editingProduct = null;
-let _allCategories = [];
-let _allChecklistProductIds = new Set();
-let _productsEditMode = false;
+let currentId = null; // The open list or settings page
+let _shop = null; // Grocery: { items, low, vacation }
+let _pantry = null; // Products: { products, categories, suggestions }
+let _list = null; // The open list
+let _removingFromList = false;
 
+// DOM Elements
 const appContent = document.getElementById('app-content');
 const navItems = document.querySelectorAll('.nav-item');
 
+// Initialize
 document.addEventListener('DOMContentLoaded', () => {
   initNavigation();
-  initModal();
-  loadView('grocery');
+  initSwipe();
+  const place = readPlace();
+  loadView(place.view, place.id, 'replace');
 });
 
-// ---------------------------------------------------------------------------
-// Navigation / routing
-// ---------------------------------------------------------------------------
+function esc(text) {
+  const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  return String(text ?? '').replace(/[&<>"']/g, ch => entities[ch]);
+}
+
+// Navigation
+
+// The open place lives in the URL, so a refresh returns to it. Inside Home
+// Assistant a refresh drops our part of the URL, so it's also kept for a few
+// minutes in the browser tab.
+const PLACE_KEY = 'aether-pantry-place';
+const PLACE_MAX_AGE_MS = 10 * 60 * 1000;
+
+function readPlace() {
+  const match = location.hash.match(/^#(grocery|products|lists|settings)(?:\/([\w-]+))?$/);
+  if (match) return { view: match[1], id: match[2] || null };
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(PLACE_KEY));
+    if (saved && Date.now() - saved.at < PLACE_MAX_AGE_MS) return saved;
+  } catch (_) {
+    // Storage can be blocked - the grocery list is a fine place to start
+  }
+  return { view: 'grocery', id: null };
+}
+
+function savePlace() {
+  try {
+    sessionStorage.setItem(PLACE_KEY, JSON.stringify({ view: currentView, id: currentId, at: Date.now() }));
+  } catch (_) {
+    // Not essential
+  }
+}
+
+function setPlace(view, id, historyMode) {
+  currentView = view;
+  currentId = id;
+  if (historyMode) {
+    history[`${historyMode}State`]({ view, id }, '', `#${view}${id ? '/' + id : ''}`);
+  }
+  savePlace();
+  navItems.forEach(item => {
+    const active = item.dataset.view === view;
+    item.classList.toggle('active', active);
+    if (active) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
+  });
+}
 
 function initNavigation() {
   navItems.forEach(item => {
     item.addEventListener('click', (e) => {
       e.preventDefault();
-      const view = item.dataset.view;
-      setActiveNav(view);
-      loadView(view);
+      loadView(item.dataset.view);
     });
   });
 
-  window.addEventListener('popstate', (e) => {
-    if (e.state) {
-      loadView(e.state.view, e.state.id, false);
+  // Handle back/forward
+  window.addEventListener('popstate', () => {
+    closeSheet();
+    const place = readPlace();
+    loadView(place.view, place.id, null);
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeSheet();
+  });
+
+  // A phone can keep the app open in the background for days. Coming back
+  // to it, show how things are now. An open form is left alone.
+  let hiddenAt = null;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      hiddenAt = Date.now();
+      savePlace();
+    } else if (hiddenAt && Date.now() - hiddenAt > 5 * 60 * 1000 && !_sheet) {
+      refreshCurrentView();
     }
   });
 }
 
-function setActiveNav(view) {
-  navItems.forEach(item => {
-    item.classList.toggle('active', item.dataset.view === view);
-  });
-}
-
-function loadView(view, id = null, pushState = true) {
-  currentView = view;
-  setActiveNav(view);
-
-  if (pushState) {
-    history.pushState({ view, id }, '', `#${view}${id ? '/' + id : ''}`);
-  }
+// historyMode: 'push' for a new step, 'replace' for the first one, null when
+// the browser already moved (back/forward) or nothing moved (refresh).
+function loadView(view, id = null, historyMode = 'push') {
+  const moved = view !== currentView || id !== currentId;
+  setPlace(view, id, historyMode === 'push' && !moved ? null : historyMode);
+  if (moved) window.scrollTo(0, 0);
 
   switch (view) {
     case 'grocery':
-      loadGroceryView();
-      break;
+      return loadGroceryView();
     case 'products':
-      loadProductsView();
-      break;
-    case 'checklists':
-      if (id) {
-        loadChecklistDetail(id);
-      } else {
-        loadChecklistsView();
-      }
-      break;
+      return loadProductsView();
+    case 'lists':
+      return id ? loadListDetail(id) : loadListsView();
+    case 'settings':
+      if (id === 'categories') return loadCategoriesView();
+      if (id === 'vacation-history') return loadVacationHistoryView();
+      return loadSettingsView();
   }
 }
 
-// ---------------------------------------------------------------------------
-// API helpers
-// ---------------------------------------------------------------------------
+function refreshCurrentView() {
+  return loadView(currentView, currentId, null);
+}
 
-async function api(endpoint, options = {}) {
+// Fetch data and show it. The current screen stays up meanwhile; "Loading"
+// only appears when it takes long enough to notice. If another screen was
+// opened in the meantime, the late answer is dropped.
+let _loadCount = 0;
+
+async function showWhenLoaded(what, fetchData, render) {
+  const load = ++_loadCount;
+  const isCurrent = () => load === _loadCount;
+  const timer = setTimeout(() => {
+    if (isCurrent()) appContent.innerHTML = '<div class="loading">Loading</div>';
+  }, 400);
+
+  try {
+    const data = await fetchData();
+    if (isCurrent()) render(data);
+  } catch (err) {
+    console.error(`Could not load ${what}:`, err);
+    if (isCurrent()) {
+      appContent.innerHTML = `
+        <div class="empty-state">
+          <p>Couldn't load ${what}</p>
+          <button class="text-btn" onclick="refreshCurrentView()">Try again</button>
+        </div>`;
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// API Helpers
+async function api(endpoint, { method = 'GET', body } = {}) {
   const response = await fetch(`${API_BASE}${endpoint}`, {
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
-    ...options,
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    // A change still gets saved when the app is closed right after a tap
+    keepalive: method !== 'GET',
   });
 
   if (!response.ok) {
-    let detail = `API error: ${response.status}`;
+    let detail = null;
     try {
-      const body = await response.json();
-      if (body && body.detail) detail = body.detail;
+      detail = (await response.json()).detail;
     } catch (_) {
       // Response wasn't JSON - keep the generic message
     }
-    throw new Error(detail);
+    const error = new Error(typeof detail === 'string' ? detail : `API error: ${response.status}`);
+    // Refusals (4xx) come with a reason worth showing
+    error.reason = typeof detail === 'string' && response.status < 500 ? detail : null;
+    throw error;
   }
 
-  if (response.status === 204) {
-    return null;
+  return response.status === 204 ? null : response.json();
+}
+
+// Short message at the bottom of the screen
+let _noticeTimer = null;
+
+function showNotice(text) {
+  let notice = document.getElementById('notice');
+  if (!notice) {
+    notice = document.createElement('div');
+    notice.id = 'notice';
+    notice.className = 'notice';
+    notice.setAttribute('role', 'alert');
+    document.body.appendChild(notice);
+  }
+  notice.textContent = text;
+  notice.classList.add('visible');
+  clearTimeout(_noticeTimer);
+  _noticeTimer = setTimeout(() => notice.classList.remove('visible'), 6000);
+}
+
+function showError(message, err) {
+  console.error(message, err);
+  const reason = err?.reason ? err.reason.replace(/\.?$/, '.') : 'Check your connection and try again.';
+  showNotice(`${message}. ${reason}`);
+}
+
+// Wording helpers
+function plural(n, one, many = `${one}s`) {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+function countInWords(n) {
+  const words = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+  return words[n] || String(n);
+}
+
+function formatVacationDays(days) {
+  if (days < 1) return 'less than a day';
+  return plural(Math.floor(days), 'day');
+}
+
+function formatInterval(days) {
+  return days === 1 ? 'Every day' : `Every ${days} days`;
+}
+
+// Calendar days from today, so "tomorrow" means tomorrow
+function daysUntil(iso) {
+  const startOfDay = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  return Math.round((startOfDay(new Date(iso)) - startOfDay(new Date())) / 86400000);
+}
+
+function describeInterval(product) {
+  if (!product.interval_days) return '';
+  const every = formatInterval(product.interval_days);
+  if (product.effective_status !== 'in_stock') {
+    // Turned low by itself, rather than by someone looking
+    return product.status === 'in_stock' ? `${every}, time to check` : every;
+  }
+  const days = daysUntil(product.next_due);
+  if (days <= 0) return `${every}, low today`;
+  return `${every}, low ${days === 1 ? 'tomorrow' : `in ${days} days`}`;
+}
+
+function describeCounts(out, low) {
+  return [
+    out ? `<span class="late">${out} out</span>` : '',
+    low ? `${low} low` : '',
+  ].filter(Boolean).join(', ');
+}
+
+function renderStatus(status) {
+  return status === 'out' ? '<span class="late">Out</span>' : STATUS_LABELS[status];
+}
+
+// Changing things
+
+// One object per product and per grocery line, shared by every place that
+// shows it.
+const _products = new Map();
+const _items = new Map();
+
+function track(known, fresh) {
+  const existing = known.get(fresh.id);
+  if (!existing) {
+    known.set(fresh.id, fresh);
+    return fresh;
+  }
+  // A tap that is still being saved is newer than what the server sent
+  if (!existing.saving) Object.assign(existing, fresh);
+  return existing;
+}
+
+function paintCurrentView() {
+  if (currentView === 'grocery' && _shop) renderGroceryView();
+  else if (currentView === 'products' && _pantry) renderProductsView();
+  else if (currentView === 'lists' && currentId && _list?.id === currentId) renderListDetail();
+}
+
+// Shows a change at once and saves it in the background. Another tap while the
+// first is still saving is picked up when that one finishes. If saving fails,
+// everything goes back to what the server last confirmed.
+async function change(thing, changes, save, failed) {
+  if (navigator.vibrate) navigator.vibrate(10);
+  if (thing.saving) {
+    Object.assign(thing, changes);
+    thing.next = save;
+    paintCurrentView();
+    return;
   }
 
-  return response.json();
-}
-
-function showToast(message) {
-  let toast = document.getElementById('toast');
-  if (!toast) {
-    toast = document.createElement('div');
-    toast.id = 'toast';
-    toast.className = 'toast';
-    document.body.appendChild(toast);
+  let confirmed = { ...thing };
+  Object.assign(thing, changes);
+  thing.saving = true;
+  thing.next = save;
+  paintCurrentView();
+  try {
+    while (thing.next) {
+      const send = thing.next;
+      const wanted = { ...thing };
+      thing.next = null;
+      const fresh = await send();
+      confirmed = { ...wanted, ...fresh };
+      if (!thing.next) Object.assign(thing, fresh);
+    }
+  } catch (err) {
+    Object.assign(thing, confirmed);
+    showError(failed, err);
+  } finally {
+    thing.saving = false;
+    thing.next = null;
   }
-  toast.textContent = message;
-  toast.classList.add('visible');
-  clearTimeout(toast._hideTimer);
-  toast._hideTimer = setTimeout(() => toast.classList.remove('visible'), 2200);
+  paintCurrentView();
 }
 
-// ---------------------------------------------------------------------------
-// Modal management
-// ---------------------------------------------------------------------------
-
-function initModal() {
-  const modalOverlay = document.createElement('div');
-  modalOverlay.id = 'modal-overlay';
-  modalOverlay.className = 'modal-overlay';
-  modalOverlay.innerHTML = `
-    <div class="modal-sheet" id="modal-sheet">
-      <div class="modal-handle"></div>
-      <div id="modal-content"></div>
-    </div>
-  `;
-  document.body.appendChild(modalOverlay);
-
-  modalOverlay.addEventListener('click', (e) => {
-    if (e.target === modalOverlay) hideModal();
-  });
+function setStatus(productId, status) {
+  const product = _products.get(productId);
+  if (!product) return;
+  change(
+    product,
+    { status, effective_status: status },
+    () => api(`/products/${productId}/status`, { method: 'PATCH', body: { status } }),
+    `${product.name} wasn't saved`
+  );
 }
 
-function showModal(content) {
-  document.getElementById('modal-content').innerHTML = content;
-  document.getElementById('modal-overlay').classList.add('visible');
+function toggleItem(itemId) {
+  const item = _items.get(itemId);
+  if (!item) return;
+  const done = !item.done;
+  change(
+    item,
+    { done },
+    () => api(`/grocery-list/${itemId}/${done ? 'check-off' : 'undo'}`, { method: 'POST' }),
+    done ? `${item.raw_text} wasn't saved, so it's not ticked` : `Couldn't undo ${item.raw_text}`
+  );
 }
 
-function hideModal() {
-  document.getElementById('modal-overlay').classList.remove('visible');
+// Swiping a grocery line to the right ticks it off
+function initSwipe() {
+  let row = null;
+  let startX = 0;
+  let startY = 0;
+  let distance = 0;
+  let swiped = false;
+
+  appContent.addEventListener('touchstart', (e) => {
+    row = e.touches.length === 1 ? e.target.closest('.row[data-item-id]:not(.done)') : null;
+    swiped = false;
+    distance = 0;
+    if (!row) return;
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+  }, { passive: true });
+
+  appContent.addEventListener('touchmove', (e) => {
+    if (!row) return;
+    const dx = e.touches[0].clientX - startX;
+    const dy = e.touches[0].clientY - startY;
+    if (!swiped) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { row = null; return; }
+      if (dx < 10) return;
+      swiped = true;
+      row.classList.add('swiping');
+    }
+    distance = Math.min(Math.max(dx, 0), 120);
+    row.style.transform = `translateX(${distance}px)`;
+  }, { passive: true });
+
+  const end = (e) => {
+    if (!row) return;
+    row.classList.remove('swiping');
+    row.style.transform = '';
+    if (e.type === 'touchend' && distance > 80) toggleItem(row.dataset.itemId);
+    row = null;
+  };
+  appContent.addEventListener('touchend', end);
+  appContent.addEventListener('touchcancel', end);
+
+  // Don't let a swipe also count as a tap
+  appContent.addEventListener('click', (e) => {
+    if (swiped) {
+      e.preventDefault();
+      e.stopPropagation();
+      swiped = false;
+    }
+  }, true);
 }
 
-// ---------------------------------------------------------------------------
-// Status helpers
-// ---------------------------------------------------------------------------
+// Shared pieces
 
-const STATUS_LABELS = { in_stock: 'In Stock', low: 'Low', out: 'Out' };
-
-function statusPillHTML(status) {
-  return `<span class="status-pill ${status}">${STATUS_LABELS[status]}</span>`;
+// Replaces part of the screen, keeping keyboard focus on the same control
+function setContent(html, target = appContent) {
+  const active = document.activeElement;
+  const key = target.contains(active) ? active.dataset.key : null;
+  target.innerHTML = html;
+  if (key) target.querySelector(`[data-key="${key}"]`)?.focus({ preventScroll: true });
 }
 
-function statusFlipHTML(effectiveStatus) {
+function renderBack(view, label) {
+  return `<a href="#${view}" class="back-link" data-key="back"
+    onclick="loadView('${view}'); return false;">${label}</a>`;
+}
+
+// A row that opens something
+function renderLinkRow({ name, meta = '', key, onclick }) {
   return `
-    <div class="status-flip">
-      ${['in_stock', 'low', 'out'].map(s => `
-        <button type="button" class="status-flip-btn ${s} ${effectiveStatus === s ? 'active ' + s : ''}" data-status="${s}">
-          ${s === 'in_stock' ? 'IN' : s.toUpperCase()}
-        </button>
+    <button class="row link-row" data-key="${key}" onclick="${onclick}">
+      <span class="row-text">
+        <span class="row-name">${esc(name)}</span>
+        ${meta ? `<span class="row-meta">${meta}</span>` : ''}
+      </span>
+      ${ICON_SVGS.chevronRight}
+    </button>
+  `;
+}
+
+function renderStatusPicker(product) {
+  return `
+    <div class="status" role="group" aria-label="${esc(product.name)}">
+      ${STATUSES.map(status => `
+        <button class="status-${status}" data-key="${status}-${product.id}"
+          aria-pressed="${product.effective_status === status}" aria-label="${STATUS_LABELS[status]}"
+          onclick="setStatus('${product.id}', '${status}')">${STATUS_SHORT[status]}</button>
       `).join('')}
     </div>
   `;
 }
 
-function wireStatusFlip(container, productId, onDone) {
-  container.querySelectorAll('.status-flip-btn').forEach(btn => {
-    btn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      try {
-        await api(`/products/${productId}/status`, {
-          method: 'PATCH',
-          body: JSON.stringify({ status: btn.dataset.status }),
-        });
-        if (onDone) onDone();
-      } catch (err) {
-        showToast(err.message);
-      }
-    });
+function renderProductRow(product, { meta = '', removable = false } = {}) {
+  return `
+    <div class="row">
+      <button class="row-text" data-key="text-${product.id}" onclick="openProductForm('${product.id}')"
+        aria-label="Edit ${esc(product.name)}">
+        <span class="row-name">${esc(product.name)}</span>
+        ${meta ? `<span class="row-meta">${meta}</span>` : ''}
+      </button>
+      ${removable ? `
+        <button class="icon-btn" data-key="remove-${product.id}" onclick="removeFromList('${product.id}')"
+          aria-label="Take ${esc(product.name)} off this list">${ICON_SVGS.close}</button>
+      ` : renderStatusPicker(product)}
+    </div>
+  `;
+}
+
+// Grocery View
+
+function loadGroceryView() {
+  return showWhenLoaded('your grocery list', () => Promise.all([
+    api('/grocery-list'),
+    api('/products/needing-attention'),
+    api('/vacation'),
+  ]), ([items, low, vacation]) => {
+    _shop = {
+      items: items.map(item => track(_items, { ...item, done: false })),
+      low: low.map(product => track(_products, product)),
+      vacation,
+    };
+    renderGroceryView();
   });
 }
 
-// ---------------------------------------------------------------------------
-// Grocery view (hero / default view)
-// ---------------------------------------------------------------------------
-
-async function loadGroceryView(preserveScroll = false) {
-  // #app-content never actually overflows internally (it grows with .app
-  // to fit its content) - the real scrolling context is the window, so
-  // that's what has to be captured/restored, not the div's own scrollTop.
-  const savedScroll = preserveScroll ? window.scrollY : 0;
-  if (!preserveScroll) {
-    appContent.innerHTML = `<div class="loading">Loading...</div>`;
+// The form is drawn once and then left alone, so a tick or a save never
+// closes the keyboard or eats what you're typing.
+function renderGroceryView() {
+  if (!document.getElementById('shop-form')) {
+    appContent.innerHTML = `
+      <div class="home">
+        <div class="home-column">
+          <div id="shop-heading"></div>
+          <form class="add-form" id="shop-form" onsubmit="addItem(); return false;">
+            <input type="text" id="shop-input" class="form-input" placeholder="Add anything"
+              aria-label="Add to the list" maxlength="200" autocomplete="off" enterkeyhint="done">
+            <button class="modal-btn">Add</button>
+          </form>
+          <div id="shop-items"></div>
+        </div>
+        <div class="home-column" id="shop-low"></div>
+      </div>
+    `;
   }
 
+  const { items, vacation } = _shop;
+  const listed = new Set(items.map(i => i.product_id));
+  const low = _shop.low.filter(p => p.effective_status !== 'in_stock' && !listed.has(p.id));
+  const open = items.filter(i => !i.done).length;
+
+  let heading = `${countInWords(open)} ${open === 1 ? 'thing' : 'things'}<br>to buy`;
+  if (items.length === 0) heading = 'Nothing to buy';
+  else if (open === 0) heading = 'All done';
+
+  setContent(`
+    <h1>${heading}</h1>
+    ${vacation.is_active ? '<p class="subtitle">Vacation mode is on</p>' : ''}
+    ${items.length && low.length ? `
+      <button class="text-btn narrow-only" data-key="low" onclick="showLow()">${low.length} more running low</button>
+    ` : ''}
+  `, document.getElementById('shop-heading'));
+
+  setContent(items.length ? `
+    <div class="rows">${items.map(renderItemRow).join('')}</div>
+  ` : '', document.getElementById('shop-items'));
+
+  setContent(low.length ? `
+    <section>
+      <h2>Running low</h2>
+      <div class="rows">
+        ${low.map(p => `
+          <div class="row">
+            <button class="row-text" data-key="text-${p.id}" onclick="openProductForm('${p.id}')"
+              aria-label="Edit ${esc(p.name)}">
+              <span class="row-name">${esc(p.name)}</span>
+              <span class="row-meta">${renderStatus(p.effective_status)}</span>
+            </button>
+            <button class="text-btn row-action" data-key="add-${p.id}" onclick="addLowProduct('${p.id}')"
+              aria-label="Add ${esc(p.name)} to the list">Add</button>
+          </div>
+        `).join('')}
+      </div>
+    </section>
+  ` : '', document.getElementById('shop-low'));
+}
+
+function renderItemRow(item) {
+  const toggle = `toggleItem('${item.id}')`;
+  const status = item.linked_product_effective_status;
+  const meta = item.done ? 'Done, tap to undo' : status ? renderStatus(status) : '';
+  return `
+    <div class="row ${item.done ? 'done' : ''}" data-item-id="${item.id}">
+      <button class="row-text" data-key="text-${item.id}"
+        onclick="${item.done ? toggle : `showItemOptions('${item.id}')`}"
+        aria-label="${item.done ? 'Undo' : 'Options for'} ${esc(item.raw_text)}">
+        <span class="row-name">${esc(item.raw_text)}</span>
+        ${meta ? `<span class="row-meta">${meta}</span>` : ''}
+      </button>
+      <button class="tick" data-key="tick-${item.id}" onclick="${toggle}"
+        aria-pressed="${!!item.done}" aria-label="${esc(item.raw_text)} done">
+        <span class="tick-circle">${item.done ? ICON_SVGS.check : ''}</span>
+      </button>
+    </div>
+  `;
+}
+
+function showLow() {
+  document.getElementById('shop-low').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// Puts a line the server returned on screen, without moving the others
+function showItem(item) {
+  const known = _shop.items.find(i => i.id === item.id);
+  if (known) return false;
+  _shop.items.push(track(_items, { ...item, done: false }));
+  paintCurrentView();
+  return true;
+}
+
+async function addItem() {
+  const input = document.getElementById('shop-input');
+  const text = input.value.trim();
+  input.focus();
+  if (!text) return;
+  input.value = '';
   try {
-    const [items, attention] = await Promise.all([
-      api('/grocery-list'),
-      api('/products/needing-attention'),
-    ]);
-
-    const linkedProductIds = new Set(items.filter(i => i.product_id).map(i => i.product_id));
-    const surfaced = attention.filter(p => !linkedProductIds.has(p.id));
-
-    let html = `
-      <div class="view-header"><span class="hero">Grocery</span></div>
-      <form class="grocery-form" id="grocery-form">
-        <input class="grocery-input" id="grocery-input" type="text" placeholder="Add anything..." autocomplete="off">
-        <button type="submit" class="grocery-add-btn">Add</button>
-      </form>
-    `;
-
-    if (surfaced.length > 0) {
-      html += `<div class="section-label">Needs attention</div>`;
-      surfaced.forEach(p => {
-        html += `
-          <div class="attention-row" data-product-id="${p.id}">
-            ${statusPillHTML(p.effective_status)}
-            <span class="body">${escapeHTML(p.name)}</span>
-            <button type="button" class="attention-add-btn">Add to list</button>
-          </div>
-        `;
-      });
-    }
-
-    html += `<div class="section-label">On the list</div>`;
-    if (items.length === 0) {
-      html += `<div class="empty-state"><div class="title">All clear</div><div class="caption">Add anything above - dinner ingredients, one-offs, whatever.</div></div>`;
-    } else {
-      items.forEach(item => {
-        html += `
-          <div class="grocery-item" data-item-id="${item.id}">
-            <button type="button" class="grocery-checkbox" data-action="check-off">${renderIcon('check')}</button>
-            <div class="grocery-item-text">
-              <div class="grocery-item-raw body">${escapeHTML(item.raw_text)}</div>
-              ${item.product_id ? `
-                <div class="linked-chip">
-                  ${renderIcon('tag')}
-                  <span>Linked${item.linked_product_effective_status ? ' &middot; ' + STATUS_LABELS[item.linked_product_effective_status] : ''}</span>
-                </div>
-              ` : ''}
-            </div>
-            <button type="button" class="grocery-remove-btn" data-action="remove">${renderIcon('x')}</button>
-          </div>
-        `;
-      });
-    }
-
-    appContent.innerHTML = html;
-    if (preserveScroll) window.scrollTo(0, savedScroll);
-
-    document.getElementById('grocery-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const input = document.getElementById('grocery-input');
-      const text = input.value.trim();
-      if (!text) return;
-      try {
-        await api('/grocery-list', { method: 'POST', body: JSON.stringify({ raw_text: text }) });
-        input.value = '';
-        loadGroceryView(true);
-      } catch (err) {
-        showToast(err.message);
-      }
-    });
-
-    appContent.querySelectorAll('.attention-row .attention-add-btn').forEach(btn => {
-      btn.addEventListener('click', async (e) => {
-        const row = e.target.closest('.attention-row');
-        const productId = row.dataset.productId;
-        try {
-          await api(`/grocery-list/from-product/${productId}`, { method: 'POST' });
-          loadGroceryView(true);
-        } catch (err) {
-          showToast(err.message);
-        }
-      });
-    });
-
-    appContent.querySelectorAll('.grocery-item').forEach(row => {
-      const itemId = row.dataset.itemId;
-      row.querySelector('[data-action="check-off"]').addEventListener('click', async () => {
-        try {
-          await api(`/grocery-list/${itemId}/check-off`, { method: 'POST' });
-          loadGroceryView(true);
-        } catch (err) {
-          showToast(err.message);
-        }
-      });
-      row.querySelector('[data-action="remove"]').addEventListener('click', async () => {
-        try {
-          await api(`/grocery-list/${itemId}`, { method: 'DELETE' });
-          loadGroceryView(true);
-        } catch (err) {
-          showToast(err.message);
-        }
-      });
-    });
+    const item = await api('/grocery-list', { method: 'POST', body: { raw_text: text } });
+    if (!showItem(item)) showNotice(`${item.raw_text} is already on the list.`);
   } catch (err) {
-    appContent.innerHTML = `<div class="empty-state"><div class="title">Couldn't load</div><div class="caption">${escapeHTML(err.message)}</div></div>`;
+    if (!input.value) input.value = text;
+    showError(`Couldn't add ${text}`, err);
   }
 }
 
-// ---------------------------------------------------------------------------
-// Products view (All Products)
-// ---------------------------------------------------------------------------
-
-async function loadProductsView(preserveScroll = false) {
-  // #app-content never actually overflows internally (it grows with .app
-  // to fit its content) - the real scrolling context is the window, so
-  // that's what has to be captured/restored, not the div's own scrollTop.
-  const savedScroll = preserveScroll ? window.scrollY : 0;
-  if (!preserveScroll) {
-    appContent.innerHTML = `<div class="loading">Loading...</div>`;
-  }
-
+async function addLowProduct(productId) {
   try {
-    const [products, categories, vacation, suggestions] = await Promise.all([
-      api('/products'),
-      api('/categories'),
-      api('/vacation'),
-      api('/products/interval-suggestions'),
-    ]);
-    _allCategories = categories;
+    showItem(await api(`/grocery-list/from-product/${productId}`, { method: 'POST' }));
+  } catch (err) {
+    showError(`Couldn't add ${_products.get(productId).name}`, err);
+  }
+}
 
-    const byCategory = new Map();
-    products.forEach(p => {
-      const key = p.category_id || '__none__';
-      if (!byCategory.has(key)) byCategory.set(key, []);
-      byCategory.get(key).push(p);
-    });
+function showItemOptions(itemId) {
+  const item = _items.get(itemId);
+  openSheet(`
+    <h2 class="modal-title">${esc(item.raw_text)}</h2>
+    <div class="modal-buttons">
+      <button class="modal-btn" onclick="removeItem('${itemId}')">Take off the list</button>
+      ${item.product_id ? `
+        <button class="modal-btn" onclick="openProductForm('${item.product_id}')">Edit product</button>
+      ` : ''}
+      <button class="modal-btn modal-btn-tertiary" onclick="closeSheet()">Cancel</button>
+    </div>
+  `);
+}
 
-    let html = `
-      <div class="view-header">
-        <span class="hero">Products</span>
-        <div class="view-header-actions">
-          <button type="button" class="pill-btn ${vacation.is_active ? 'active' : ''}" id="vacation-toggle">
-            ${renderIcon(vacation.is_active ? 'play' : 'pause')}
-            <span>${vacation.is_active ? 'Resume' : 'Vacation'}</span>
-          </button>
-          <button type="button" class="pill-btn ${_productsEditMode ? 'active' : ''}" id="edit-toggle">
-            ${renderIcon('pencil')}
-            <span>${_productsEditMode ? 'Done' : 'Edit'}</span>
-          </button>
-        </div>
-      </div>
-    `;
+async function removeItem(itemId) {
+  closeSheet();
+  try {
+    await api(`/grocery-list/${itemId}`, { method: 'DELETE' });
+    _shop.items = _shop.items.filter(i => i.id !== itemId);
+    paintCurrentView();
+  } catch (err) {
+    showError(`Couldn't take ${_items.get(itemId).raw_text} off the list`, err);
+  }
+}
 
-    if (_productsEditMode) {
-      html += `
-        <div class="card-row" style="margin-bottom: var(--space-lg);">
-          <button type="button" class="pill-btn" id="add-product-btn">${renderIcon('plus')}<span>Add product</span></button>
-          <button type="button" class="pill-btn" id="add-category-btn">${renderIcon('plus')}<span>Add category</span></button>
-        </div>
-      `;
-    }
+// Products View
 
-    if (suggestions.length > 0) {
-      html += `<div class="section-label">Suggested intervals</div>`;
-      suggestions.forEach(s => {
-        html += `
-          <div class="attention-row" data-product-id="${s.product_id}">
-            <span class="body">${escapeHTML(s.product_name)}</span>
-            <span class="caption">every ~${s.suggested_interval_days}d</span>
-            <button type="button" class="attention-add-btn" data-action="accept-suggestion" data-interval="${s.suggested_interval_days}">Set interval</button>
-            <button type="button" class="grocery-remove-btn" data-action="dismiss-suggestion">${renderIcon('x')}</button>
-          </div>
-        `;
-      });
-    }
+function loadProductsView() {
+  return showWhenLoaded('your products', () => Promise.all([
+    api('/products'),
+    api('/categories'),
+    api('/products/interval-suggestions'),
+  ]), ([products, categories, suggestions]) => {
+    _pantry = { products: products.map(p => track(_products, p)), categories, suggestions };
+    renderProductsView();
+  });
+}
 
-    const groupOrder = [];
-    if (byCategory.has('__none__')) groupOrder.push({ id: null, name: 'Uncategorized', icon: 'tag' });
-    // In edit mode, show every category (even ones with no products yet) so
-    // a freshly-added or now-empty category is still reachable to edit/delete.
-    categories.forEach(c => { if (byCategory.has(c.id) || _productsEditMode) groupOrder.push(c); });
+function groupByCategory(products, categories) {
+  return [{ id: null, name: 'No category' }, ...categories]
+    .map(category => ({ name: category.name, products: products.filter(p => p.category_id === category.id) }))
+    .filter(group => group.products.length);
+}
 
-    if (products.length === 0) {
-      html += `<div class="empty-state"><div class="title">Nothing tracked yet</div><div class="caption">Products show up here once you add them - or link a grocery line to one.</div></div>`;
-    }
+function renderProductsView() {
+  const { products, categories, suggestions } = _pantry;
+  const count = (status) => products.filter(p => p.effective_status === status).length;
+  setContent(`
+    <h1>Products</h1>
+    ${products.length ? `
+      <p class="subtitle">${describeCounts(count('out'), count('low')) || 'Everything in stock'}</p>
+    ` : ''}
+    <div class="actions">
+      <button class="text-btn" data-key="add-product" onclick="openProductForm()">New product</button>
+    </div>
 
-    groupOrder.forEach(cat => {
-      const key = cat.id || '__none__';
-      const items = byCategory.get(key) || [];
-      html += `
-        <div class="category-group">
-          <div class="category-group-header">
-            ${renderIcon(cat.icon, '')}
-            <span class="title">${escapeHTML(cat.name)}</span>
-            ${_productsEditMode && cat.id ? `<button type="button" class="edit-btn" data-action="edit-category" data-category-id="${cat.id}">${renderIcon('pencil')}</button>` : ''}
-          </div>
-          ${items.map(p => `
-            <div class="product-row" data-product-id="${p.id}">
-              <div class="product-info">
-                <div class="product-name">${escapeHTML(p.name)}</div>
-                ${p.interval_days ? `<div class="product-meta"><span>every ~${p.interval_days}d</span></div>` : ''}
-              </div>
-              ${_productsEditMode
-                ? `<button type="button" class="edit-btn" data-action="edit-product">${renderIcon('pencil')}</button>`
-                : statusFlipHTML(p.effective_status)
-              }
+    ${suggestions.length ? `
+      <section>
+        <h2>You buy these regularly</h2>
+        <p class="hint">Set a reminder, and a product turns low by itself when it's time to check.</p>
+        <div class="rows">
+          ${suggestions.map(s => `
+            <div class="row">
+              <span class="row-text">
+                <span class="row-name">${esc(s.product_name)}</span>
+                <span class="row-meta">About ${formatInterval(s.suggested_interval_days).toLowerCase()}</span>
+              </span>
+              <button class="text-btn row-action" data-key="accept-${s.product_id}"
+                onclick="acceptSuggestion('${s.product_id}', ${s.suggested_interval_days})"
+                aria-label="Set a reminder for ${esc(s.product_name)}">Set</button>
+              <button class="icon-btn" data-key="dismiss-${s.product_id}" onclick="dismissSuggestion('${s.product_id}')"
+                aria-label="Not for ${esc(s.product_name)}">${ICON_SVGS.close}</button>
             </div>
           `).join('')}
         </div>
-      `;
-    });
+      </section>
+    ` : ''}
 
-    appContent.innerHTML = html;
-    if (preserveScroll) window.scrollTo(0, savedScroll);
-
-    appContent.querySelectorAll('[data-action="accept-suggestion"]').forEach(btn => {
-      btn.addEventListener('click', async (e) => {
-        const row = e.target.closest('.attention-row');
-        const productId = row.dataset.productId;
-        try {
-          await api(`/products/${productId}`, {
-            method: 'PUT',
-            body: JSON.stringify({ interval_days: parseInt(btn.dataset.interval, 10) }),
-          });
-          showToast('Interval set.');
-          loadProductsView(true);
-        } catch (err) {
-          showToast(err.message);
-        }
-      });
-    });
-
-    appContent.querySelectorAll('[data-action="dismiss-suggestion"]').forEach(btn => {
-      btn.addEventListener('click', async (e) => {
-        const row = e.target.closest('.attention-row');
-        const productId = row.dataset.productId;
-        try {
-          await api(`/products/${productId}/interval-suggestion/dismiss`, { method: 'POST' });
-          loadProductsView(true);
-        } catch (err) {
-          showToast(err.message);
-        }
-      });
-    });
-
-    document.getElementById('edit-toggle').addEventListener('click', () => {
-      _productsEditMode = !_productsEditMode;
-      loadProductsView(true);
-    });
-
-    document.getElementById('vacation-toggle').addEventListener('click', async () => {
-      try {
-        if (vacation.is_active) {
-          const result = await api('/vacation/end', { method: 'POST' });
-          showToast(`Welcome back! ${result.products_affected} product(s) shifted forward.`);
-        } else {
-          await api('/vacation/start', { method: 'POST' });
-          showToast('Vacation mode started - interval clocks paused.');
-        }
-        loadProductsView(true);
-      } catch (err) {
-        showToast(err.message);
-      }
-    });
-
-    if (_productsEditMode) {
-      document.getElementById('add-product-btn').addEventListener('click', () => openProductEditor(null));
-      document.getElementById('add-category-btn').addEventListener('click', () => openCategoryEditor());
-
-      appContent.querySelectorAll('[data-action="edit-product"]').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-          const productId = e.target.closest('.product-row').dataset.productId;
-          const product = products.find(p => p.id === productId);
-          openProductEditor(product);
-        });
-      });
-
-      appContent.querySelectorAll('[data-action="edit-category"]').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const categoryId = btn.dataset.categoryId;
-          const category = categories.find(c => c.id === categoryId);
-          openCategoryEditor(category);
-        });
-      });
-    } else {
-      appContent.querySelectorAll('.product-row').forEach(row => {
-        wireStatusFlip(row, row.dataset.productId, () => loadProductsView(true));
-      });
-    }
-  } catch (err) {
-    appContent.innerHTML = `<div class="empty-state"><div class="title">Couldn't load</div><div class="caption">${escapeHTML(err.message)}</div></div>`;
-  }
-}
-
-function categoryOptionsHTML(selectedId) {
-  let html = `<option value="" ${!selectedId ? 'selected' : ''}>Uncategorized</option>`;
-  _allCategories.forEach(c => {
-    html += `<option value="${c.id}" ${c.id === selectedId ? 'selected' : ''}>${escapeHTML(c.name)}</option>`;
-  });
-  return html;
-}
-
-function openProductEditor(product) {
-  _editingProduct = product;
-  const isNew = !product;
-
-  showModal(`
-    <div class="modal-title">${isNew ? 'Add product' : 'Edit product'}</div>
-    <div class="form-group">
-      <label class="form-label">Name</label>
-      <input class="form-input" id="pf-name" type="text" value="${product ? escapeHTML(product.name) : ''}">
-    </div>
-    <div class="form-group">
-      <label class="form-label">Category</label>
-      <select class="form-select" id="pf-category">${categoryOptionsHTML(product ? product.category_id : null)}</select>
-    </div>
-    <div class="form-group">
-      <label class="form-label">Interval (days, optional)</label>
-      <input class="form-input" id="pf-interval" type="number" min="1" value="${product && product.interval_days ? product.interval_days : ''}">
-    </div>
-    <div class="modal-buttons">
-      <button type="button" class="modal-btn modal-btn-primary" id="pf-save">Save</button>
-      ${!isNew ? '<button type="button" class="modal-btn modal-btn-danger" id="pf-delete">Delete product</button>' : ''}
-      <button type="button" class="modal-btn modal-btn-secondary" id="pf-cancel">Cancel</button>
-    </div>
-  `);
-
-  document.getElementById('pf-cancel').addEventListener('click', hideModal);
-  document.getElementById('pf-save').addEventListener('click', async () => {
-    const name = document.getElementById('pf-name').value.trim();
-    if (!name) { showToast('Name is required'); return; }
-    const categoryId = document.getElementById('pf-category').value || null;
-    const intervalRaw = document.getElementById('pf-interval').value;
-    const intervalDays = intervalRaw ? parseInt(intervalRaw, 10) : null;
-
-    try {
-      if (isNew) {
-        await api('/products', {
-          method: 'POST',
-          body: JSON.stringify({ name, category_id: categoryId, interval_days: intervalDays }),
-        });
-      } else {
-        await api(`/products/${product.id}`, {
-          method: 'PUT',
-          body: JSON.stringify({ name, category_id: categoryId, interval_days: intervalDays }),
-        });
-      }
-      hideModal();
-      loadProductsView(true);
-    } catch (err) {
-      showToast(err.message);
-    }
-  });
-
-  const deleteBtn = document.getElementById('pf-delete');
-  if (deleteBtn) {
-    deleteBtn.addEventListener('click', async () => {
-      try {
-        await api(`/products/${product.id}`, { method: 'DELETE' });
-        hideModal();
-        loadProductsView(true);
-      } catch (err) {
-        showToast(err.message);
-      }
-    });
-  }
-}
-
-function openCategoryEditor(category) {
-  const isNew = !category;
-
-  showModal(`
-    <div class="modal-title">${isNew ? 'Add category' : 'Edit category'}</div>
-    <div class="form-group">
-      <label class="form-label">Name</label>
-      <input class="form-input" id="cf-name" type="text" value="${category ? escapeHTML(category.name) : ''}">
-    </div>
-    <div class="form-group">
-      <label class="form-label">Icon</label>
-      <select class="form-select" id="cf-icon">
-        ${CATEGORY_ICON_KEYS.map(k => `<option value="${k}" ${category && category.icon === k ? 'selected' : ''}>${k}</option>`).join('')}
-      </select>
-    </div>
-    <div class="modal-buttons">
-      <button type="button" class="modal-btn modal-btn-primary" id="cf-save">Save</button>
-      ${!isNew ? '<button type="button" class="modal-btn modal-btn-danger" id="cf-delete">Delete category</button>' : ''}
-      <button type="button" class="modal-btn modal-btn-secondary" id="cf-cancel">Cancel</button>
-    </div>
-  `);
-
-  document.getElementById('cf-cancel').addEventListener('click', hideModal);
-  document.getElementById('cf-save').addEventListener('click', async () => {
-    const name = document.getElementById('cf-name').value.trim();
-    if (!name) { showToast('Name is required'); return; }
-    const icon = document.getElementById('cf-icon').value;
-
-    try {
-      if (isNew) {
-        await api('/categories', { method: 'POST', body: JSON.stringify({ name, icon }) });
-      } else {
-        await api(`/categories/${category.id}`, { method: 'PUT', body: JSON.stringify({ name, icon }) });
-      }
-      hideModal();
-      loadProductsView(true);
-    } catch (err) {
-      showToast(err.message);
-    }
-  });
-
-  const deleteBtn = document.getElementById('cf-delete');
-  if (deleteBtn) {
-    deleteBtn.addEventListener('click', async () => {
-      try {
-        await api(`/categories/${category.id}`, { method: 'DELETE' });
-        hideModal();
-        loadProductsView(true);
-      } catch (err) {
-        // Backend blocks delete while products still reference this
-        // category (409, "N product(s) use this category; reassign or
-        // delete them first.") - surfaced verbatim via the toast.
-        showToast(err.message);
-      }
-    });
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Checklists view
-// ---------------------------------------------------------------------------
-
-async function loadChecklistsView() {
-  appContent.innerHTML = `<div class="loading">Loading...</div>`;
-
-  try {
-    const checklists = await api('/checklists');
-
-    let html = `
-      <div class="view-header">
-        <span class="hero">Checklists</span>
-        <button type="button" class="pill-btn" id="new-checklist-btn">${renderIcon('plus')}<span>New</span></button>
-      </div>
-    `;
-
-    if (checklists.length === 0) {
-      html += `<div class="empty-state"><div class="title">No checklists yet</div><div class="caption">Market, Sale, Breakfast, Cupboard - whatever cuts across your products.</div></div>`;
-    } else {
-      checklists.forEach(cl => {
-        html += `
-          <div class="card checklist-card" data-checklist-id="${cl.id}">
-            ${renderIcon(cl.icon)}
-            <div class="checklist-card-info">
-              <div class="title">${escapeHTML(cl.name)}</div>
-              ${cl.description ? `<div class="caption">${escapeHTML(cl.description)}</div>` : ''}
-            </div>
-            <div class="checklist-counts">
-              ${cl.out_count ? `<span class="checklist-count out">${cl.out_count}</span>` : ''}
-              ${cl.low_count ? `<span class="checklist-count low">${cl.low_count}</span>` : ''}
-              ${cl.in_stock_count ? `<span class="checklist-count in_stock">${cl.in_stock_count}</span>` : ''}
-            </div>
-            ${renderIcon('chevronRight')}
-          </div>
-        `;
-      });
-    }
-
-    appContent.innerHTML = html;
-
-    document.getElementById('new-checklist-btn').addEventListener('click', () => openChecklistEditor());
-
-    appContent.querySelectorAll('.checklist-card').forEach(card => {
-      card.addEventListener('click', () => {
-        loadView('checklists', card.dataset.checklistId);
-      });
-    });
-  } catch (err) {
-    appContent.innerHTML = `<div class="empty-state"><div class="title">Couldn't load</div><div class="caption">${escapeHTML(err.message)}</div></div>`;
-  }
-}
-
-async function loadChecklistDetail(checklistId, preserveScroll = false) {
-  currentChecklistId = checklistId;
-  // #app-content never actually overflows internally (it grows with .app
-  // to fit its content) - the real scrolling context is the window, so
-  // that's what has to be captured/restored, not the div's own scrollTop.
-  const savedScroll = preserveScroll ? window.scrollY : 0;
-  if (!preserveScroll) {
-    appContent.innerHTML = `<div class="loading">Loading...</div>`;
-  }
-
-  try {
-    const checklist = await api(`/checklists/${checklistId}`);
-    _allChecklistProductIds = new Set(checklist.products.map(p => p.id));
-
-    let html = `
-      <div class="view-header">
-        <span class="hero">${escapeHTML(checklist.name)}</span>
-        <div class="view-header-actions">
-          <button type="button" class="pill-btn" id="checklist-add-products-btn">${renderIcon('plus')}<span>Add</span></button>
-          <button type="button" class="pill-btn" id="checklist-edit-btn">${renderIcon('pencil')}</button>
+    ${groupByCategory(products, categories).map(group => `
+      <section>
+        <h2>${esc(group.name)}</h2>
+        <div class="rows">
+          ${group.products.map(p => renderProductRow(p, { meta: describeInterval(p) })).join('')}
         </div>
-      </div>
-      ${checklist.description ? `<div class="caption" style="margin-bottom: var(--space-lg);">${escapeHTML(checklist.description)}</div>` : ''}
-    `;
-
-    if (checklist.products.length === 0) {
-      html += `<div class="empty-state"><div class="title">No products yet</div><div class="caption">Add products to walk this checklist.</div></div>`;
-    } else {
-      checklist.products.forEach(p => {
-        html += `
-          <div class="product-row" data-product-id="${p.id}">
-            <div class="product-info">
-              <div class="product-name">${escapeHTML(p.name)}</div>
-              <div class="product-meta">${p.category_name ? escapeHTML(p.category_name) : ''}</div>
-            </div>
-            ${statusFlipHTML(p.effective_status)}
-            <button type="button" class="grocery-remove-btn" data-action="remove-from-checklist">${renderIcon('x')}</button>
-          </div>
-        `;
-      });
-    }
-
-    appContent.innerHTML = html;
-    if (preserveScroll) window.scrollTo(0, savedScroll);
-
-    document.getElementById('checklist-edit-btn').addEventListener('click', () => openChecklistEditor(checklist));
-    document.getElementById('checklist-add-products-btn').addEventListener('click', () => openAddProductsToChecklist(checklistId));
-
-    appContent.querySelectorAll('.product-row').forEach(row => {
-      const productId = row.dataset.productId;
-      wireStatusFlip(row, productId, () => loadChecklistDetail(checklistId, true));
-      row.querySelector('[data-action="remove-from-checklist"]').addEventListener('click', async () => {
-        try {
-          await api(`/checklists/${checklistId}/products/${productId}`, { method: 'DELETE' });
-          loadChecklistDetail(checklistId, true);
-        } catch (err) {
-          showToast(err.message);
-        }
-      });
-    });
-  } catch (err) {
-    appContent.innerHTML = `<div class="empty-state"><div class="title">Couldn't load</div><div class="caption">${escapeHTML(err.message)}</div></div>`;
-  }
-}
-
-function openChecklistEditor(checklist) {
-  const isNew = !checklist;
-
-  showModal(`
-    <div class="modal-title">${isNew ? 'New checklist' : 'Edit checklist'}</div>
-    <div class="form-group">
-      <label class="form-label">Name</label>
-      <input class="form-input" id="clf-name" type="text" value="${checklist ? escapeHTML(checklist.name) : ''}">
-    </div>
-    <div class="form-group">
-      <label class="form-label">Description (optional)</label>
-      <input class="form-input" id="clf-description" type="text" value="${checklist ? escapeHTML(checklist.description) : ''}">
-    </div>
-    <div class="form-group">
-      <label class="form-label">Icon</label>
-      <select class="form-select" id="clf-icon">
-        ${CHECKLIST_ICON_KEYS.map(k => `<option value="${k}" ${checklist && checklist.icon === k ? 'selected' : ''}>${k}</option>`).join('')}
-      </select>
-    </div>
-    <div class="modal-buttons">
-      <button type="button" class="modal-btn modal-btn-primary" id="clf-save">Save</button>
-      ${!isNew ? '<button type="button" class="modal-btn modal-btn-danger" id="clf-delete">Delete checklist</button>' : ''}
-      <button type="button" class="modal-btn modal-btn-secondary" id="clf-cancel">Cancel</button>
-    </div>
+      </section>
+    `).join('') || '<div class="empty-state"><p>Add what you always want in the house</p></div>'}
   `);
+}
 
-  document.getElementById('clf-cancel').addEventListener('click', hideModal);
-  document.getElementById('clf-save').addEventListener('click', async () => {
-    const name = document.getElementById('clf-name').value.trim();
-    if (!name) { showToast('Name is required'); return; }
-    const description = document.getElementById('clf-description').value.trim();
-    const icon = document.getElementById('clf-icon').value;
-
-    try {
-      if (isNew) {
-        const created = await api('/checklists', {
-          method: 'POST',
-          body: JSON.stringify({ name, description, icon, product_ids: [] }),
-        });
-        hideModal();
-        loadView('checklists', created.id);
-      } else {
-        await api(`/checklists/${checklist.id}`, {
-          method: 'PUT',
-          body: JSON.stringify({ name, description, icon }),
-        });
-        hideModal();
-        loadChecklistDetail(checklist.id, true);
-      }
-    } catch (err) {
-      showToast(err.message);
-    }
-  });
-
-  const deleteBtn = document.getElementById('clf-delete');
-  if (deleteBtn) {
-    deleteBtn.addEventListener('click', async () => {
-      try {
-        await api(`/checklists/${checklist.id}`, { method: 'DELETE' });
-        hideModal();
-        loadView('checklists');
-      } catch (err) {
-        showToast(err.message);
-      }
-    });
+async function acceptSuggestion(productId, days) {
+  try {
+    await api(`/products/${productId}`, { method: 'PUT', body: { interval_days: days } });
+    refreshCurrentView();
+  } catch (err) {
+    showError("Couldn't set the reminder", err);
   }
 }
 
-async function openAddProductsToChecklist(checklistId) {
+async function dismissSuggestion(productId) {
   try {
-    const allProducts = await api('/products');
-    const available = allProducts.filter(p => !_allChecklistProductIds.has(p.id));
+    await api(`/products/${productId}/interval-suggestion/dismiss`, { method: 'POST' });
+    refreshCurrentView();
+  } catch (err) {
+    showError("Couldn't dismiss this", err);
+  }
+}
 
-    if (available.length === 0) {
-      showModal(`<div class="modal-title">Add products</div><div class="caption">Every product is already on this checklist.</div><div class="modal-buttons"><button type="button" class="modal-btn modal-btn-secondary" id="ap-cancel">Close</button></div>`);
-      document.getElementById('ap-cancel').addEventListener('click', hideModal);
-      return;
-    }
+// Without an id it's a new product
+async function openProductForm(productId = null) {
+  let product = null;
+  let categories = [];
+  try {
+    [product, categories] = await Promise.all([
+      productId ? api(`/products/${productId}`) : null,
+      api('/categories'),
+    ]);
+  } catch (err) {
+    showError("Couldn't open this product", err);
+    return;
+  }
 
-    showModal(`
-      <div class="modal-title">Add products</div>
-      ${available.map(p => `
-        <label class="card-row" style="padding: var(--space-xs) 0;">
-          <input type="checkbox" value="${p.id}" class="ap-checkbox">
-          <span class="body">${escapeHTML(p.name)}</span>
+  openSheet(`
+    <h2 class="modal-title">${product ? 'Edit product' : 'New product'}</h2>
+    <form onsubmit="submitProductForm('${product?.id || ''}'); return false;">
+      ${renderNameField(product?.name, 'e.g. Olive oil')}
+
+      <div class="form-group">
+        <label class="form-label" for="form-category">Category</label>
+        <select id="form-category" class="form-select">
+          <option value="">No category</option>
+          ${categories.map(c => `
+            <option value="${esc(c.id)}" ${c.id === product?.category_id ? 'selected' : ''}>${esc(c.name)}</option>
+          `).join('')}
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="form-interval">Turns low by itself after</label>
+        <div class="duration-input-group">
+          <button type="button" class="duration-btn" onclick="stepInterval(-1)" aria-label="Fewer days">−</button>
+          <input type="number" id="form-interval" class="duration-input" inputmode="numeric"
+            min="1" max="${MAX_INTERVAL_DAYS}" placeholder="Never" value="${product?.interval_days || ''}">
+          <button type="button" class="duration-btn" onclick="stepInterval(1)" aria-label="More days">+</button>
+        </div>
+        <p class="form-hint">days. Leave it empty for never</p>
+      </div>
+
+      <div class="modal-buttons">
+        <button class="modal-btn modal-btn-primary">${product ? 'Save changes' : 'Add product'}</button>
+        ${product ? `
+          <button type="button" class="modal-btn delete-btn" onclick="confirmDeleteProduct('${product.id}')">Delete product</button>
+        ` : ''}
+        <button type="button" class="modal-btn modal-btn-tertiary" onclick="closeSheet()">Cancel</button>
+      </div>
+    </form>
+  `, { focusName: !product });
+}
+
+function stepInterval(delta) {
+  const input = document.getElementById('form-interval');
+  const days = (parseInt(input.value, 10) || 0) + delta;
+  input.value = days < 1 ? '' : Math.min(days, MAX_INTERVAL_DAYS);
+}
+
+async function submitProductForm(productId) {
+  const name = readNameField();
+  if (!name) return;
+  const body = {
+    name,
+    category_id: document.getElementById('form-category').value || null,
+    interval_days: parseInt(document.getElementById('form-interval').value, 10) || null,
+  };
+  try {
+    await api(productId ? `/products/${productId}` : '/products', { method: productId ? 'PUT' : 'POST', body });
+    closeSheet();
+    refreshCurrentView();
+  } catch (err) {
+    showError("Couldn't save this product", err);
+  }
+}
+
+function confirmDeleteProduct(productId) {
+  confirmDelete('Delete this product?',
+    `${document.getElementById('form-name').defaultValue} will be gone for good, also from your lists.`,
+    `deleteProduct('${productId}')`);
+}
+
+async function deleteProduct(productId) {
+  try {
+    await api(`/products/${productId}`, { method: 'DELETE' });
+    closeSheet();
+    refreshCurrentView();
+  } catch (err) {
+    showError("Couldn't delete this product", err);
+  }
+}
+
+// Lists View
+
+function loadListsView() {
+  return showWhenLoaded('your lists', () => api('/checklists'), renderListsView);
+}
+
+function renderListsView(lists) {
+  setContent(`
+    <h1>Lists</h1>
+    <div class="actions">
+      <button class="text-btn" data-key="add-list" onclick="openListForm()">New list</button>
+    </div>
+    ${lists.length ? `
+      <div class="rows">
+        ${lists.map(list => {
+          const empty = list.out_count + list.low_count + list.in_stock_count === 0;
+          return renderLinkRow({
+            name: list.name,
+            meta: [
+              esc(list.description),
+              empty ? 'No products yet' : describeCounts(list.out_count, list.low_count) || 'Everything in stock',
+            ].filter(Boolean).join('<br>'),
+            key: `list-${list.id}`,
+            onclick: `loadView('lists', '${list.id}')`,
+          });
+        }).join('')}
+      </div>
+    ` : '<div class="empty-state"><p>Make a list of products you check together, like the market or breakfast</p></div>'}
+  `);
+}
+
+// The order is set when the list opens and stays put while you tap
+function loadListDetail(listId) {
+  return showWhenLoaded('this list', () => api(`/checklists/${listId}`), (list) => {
+    if (_list?.id !== list.id || list.products.length === 0) _removingFromList = false;
+    list.products = list.products.map(p => track(_products, p));
+    _list = list;
+    renderListDetail();
+  });
+}
+
+function toggleListRemoving() {
+  _removingFromList = !_removingFromList;
+  renderListDetail();
+}
+
+function renderListDetail() {
+  const { name, description, products } = _list;
+  const count = (status) => products.filter(p => p.effective_status === status).length;
+  setContent(`
+    ${renderBack('lists', 'Lists')}
+    <h1>${esc(name)}</h1>
+    ${description || products.length ? `
+      <p class="subtitle">
+        ${description ? `${esc(description)}<br>` : ''}
+        ${products.length ? describeCounts(count('out'), count('low')) || 'Everything in stock' : ''}
+      </p>
+    ` : ''}
+    <div class="actions">
+      ${_removingFromList ? '' : `
+        <button class="text-btn" data-key="add-products" onclick="openProductPicker()">Add products</button>
+        <button class="text-btn" data-key="edit-list" onclick="openListForm(_list)">Edit list</button>
+      `}
+      ${products.length ? `
+        <button class="text-btn" data-key="remove-products" onclick="toggleListRemoving()">
+          ${_removingFromList ? 'Done' : 'Take products off'}
+        </button>` : ''}
+    </div>
+    ${products.length ? `
+      <div class="rows">
+        ${products.map(p => renderProductRow(p, {
+          meta: esc(p.category_name),
+          removable: _removingFromList,
+        })).join('')}
+      </div>
+    ` : '<div class="empty-state"><p>No products on this list yet</p></div>'}
+  `);
+}
+
+async function removeFromList(productId) {
+  try {
+    await api(`/checklists/${_list.id}/products/${productId}`, { method: 'DELETE' });
+    refreshCurrentView();
+  } catch (err) {
+    showError("Couldn't take this product off the list", err);
+  }
+}
+
+async function openProductPicker() {
+  let products;
+  let categories;
+  try {
+    [products, categories] = await Promise.all([api('/products'), api('/categories')]);
+  } catch (err) {
+    showError("Couldn't load your products", err);
+    return;
+  }
+  const own = new Set(_list.products.map(p => p.id));
+  const groups = groupByCategory(products.filter(p => !own.has(p.id)), categories);
+  const nothingLeft = products.length
+    ? 'All your products are on this list already.'
+    : "You don't have any products yet. Add them under Products first.";
+
+  openSheet(`
+    <h2 class="modal-title">Add products</h2>
+    ${groups.length ? groups.map(group => `
+      <h3 class="picker-group">${esc(group.name)}</h3>
+      ${group.products.map(p => `
+        <label class="picker-item">
+          <input type="checkbox" class="picker-checkbox" value="${p.id}" onchange="updatePickerButton()">
+          <span>${esc(p.name)}</span>
         </label>
       `).join('')}
-      <div class="modal-buttons">
-        <button type="button" class="modal-btn modal-btn-primary" id="ap-save">Add selected</button>
-        <button type="button" class="modal-btn modal-btn-secondary" id="ap-cancel">Cancel</button>
-      </div>
-    `);
+    `).join('') : `<p class="modal-subtitle">${nothingLeft}</p>`}
+    <div class="modal-buttons picker-buttons">
+      ${groups.length ? `
+        <button class="modal-btn modal-btn-primary" id="picker-add" disabled onclick="addPickedProducts()">Add</button>
+      ` : ''}
+      <button class="modal-btn modal-btn-tertiary" onclick="closeSheet()">${groups.length ? 'Cancel' : 'Close'}</button>
+    </div>
+  `);
+}
 
-    document.getElementById('ap-cancel').addEventListener('click', hideModal);
-    document.getElementById('ap-save').addEventListener('click', async () => {
-      const ids = Array.from(document.querySelectorAll('.ap-checkbox:checked')).map(cb => cb.value);
-      if (ids.length === 0) { hideModal(); return; }
-      try {
-        await api(`/checklists/${checklistId}/products/bulk`, {
-          method: 'POST',
-          body: JSON.stringify({ product_ids: ids }),
-        });
-        hideModal();
-        loadChecklistDetail(checklistId, true);
-      } catch (err) {
-        showToast(err.message);
-      }
-    });
+function readPicked() {
+  return [...document.querySelectorAll('.picker-checkbox:checked')].map(box => box.value);
+}
+
+function updatePickerButton() {
+  const count = readPicked().length;
+  const button = document.getElementById('picker-add');
+  button.textContent = count ? `Add ${count}` : 'Add';
+  button.disabled = count === 0;
+}
+
+async function addPickedProducts() {
+  try {
+    await api(`/checklists/${_list.id}/products/bulk`, { method: 'POST', body: { product_ids: readPicked() } });
+    closeSheet();
+    refreshCurrentView();
   } catch (err) {
-    showToast(err.message);
+    showError("Couldn't add these products", err);
   }
 }
 
-// ---------------------------------------------------------------------------
-// Utilities
-// ---------------------------------------------------------------------------
+function openListForm(list = null) {
+  openSheet(`
+    <h2 class="modal-title">${list ? 'Edit list' : 'New list'}</h2>
+    <form onsubmit="submitListForm('${list?.id || ''}'); return false;">
+      ${renderNameField(list?.name, 'e.g. Market')}
+      <div class="form-group">
+        <label class="form-label" for="form-description">Description, if you like</label>
+        <input type="text" id="form-description" class="form-input" value="${esc(list?.description)}" autocomplete="off">
+      </div>
+      <div class="modal-buttons">
+        <button class="modal-btn modal-btn-primary">${list ? 'Save changes' : 'Make list'}</button>
+        ${list ? `
+          <button type="button" class="modal-btn delete-btn" onclick="confirmDeleteList()">Delete list</button>
+        ` : ''}
+        <button type="button" class="modal-btn modal-btn-tertiary" onclick="closeSheet()">Cancel</button>
+      </div>
+    </form>
+  `, { focusName: !list });
+}
 
-function escapeHTML(str) {
-  const div = document.createElement('div');
-  div.textContent = str == null ? '' : String(str);
-  return div.innerHTML;
+async function submitListForm(listId) {
+  const name = readNameField();
+  if (!name) return;
+  const body = { name, description: document.getElementById('form-description').value.trim() };
+  try {
+    const saved = await api(listId ? `/checklists/${listId}` : '/checklists', { method: listId ? 'PUT' : 'POST', body });
+    closeSheet();
+    if (listId) refreshCurrentView();
+    else loadView('lists', saved.id); // Straight in, to add products
+  } catch (err) {
+    showError("Couldn't save this list", err);
+  }
+}
+
+function confirmDeleteList() {
+  confirmDelete('Delete this list?', `${_list.name} will be gone for good. Its products stay.`, 'deleteList()');
+}
+
+async function deleteList() {
+  try {
+    await api(`/checklists/${_list.id}`, { method: 'DELETE' });
+    closeSheet();
+    loadView('lists');
+  } catch (err) {
+    showError("Couldn't delete this list", err);
+  }
+}
+
+// Settings
+
+function loadSettingsView() {
+  return showWhenLoaded('settings', () => api('/vacation'), renderSettingsView);
+}
+
+function renderSettingsView(vacation) {
+  setContent(`
+    <h1>Settings</h1>
+    <div class="rows">
+      ${renderLinkRow({
+        name: 'Categories', key: 'categories', meta: 'Fridge, spices, cleaning: how Products is grouped',
+        onclick: "loadView('settings', 'categories')",
+      })}
+    </div>
+
+    <section>
+      <h2>Vacation mode</h2>
+      <p class="hint">${vacation.is_active
+        ? `On for ${formatVacationDays(vacation.days_elapsed)}. Nothing turns low by itself until you're back.`
+        : 'Off. Turn it on when you leave, and nothing turns low by itself while you\'re away.'}</p>
+      <div class="actions">
+        ${vacation.is_active
+          ? '<button class="text-btn" data-key="vacation" onclick="endVacation()">I\'m back</button>'
+          : '<button class="text-btn" data-key="vacation" onclick="startVacation()">Turn on</button>'}
+        <button class="text-btn" data-key="history" onclick="loadView('settings', 'vacation-history')">Past vacations</button>
+      </div>
+    </section>
+  `);
+}
+
+async function startVacation() {
+  try {
+    await api('/vacation/start', { method: 'POST' });
+    refreshCurrentView();
+  } catch (err) {
+    showError("Couldn't start vacation mode", err);
+  }
+}
+
+async function endVacation() {
+  try {
+    const result = await api('/vacation/end', { method: 'POST' });
+    refreshCurrentView();
+    showNotice(result.products_affected
+      ? `Welcome back. ${plural(result.products_affected, 'product')} waited for you.`
+      : 'Welcome back.');
+  } catch (err) {
+    showError("Couldn't end vacation mode", err);
+  }
+}
+
+function loadVacationHistoryView() {
+  return showWhenLoaded('past vacations', () => api('/vacation/history'), renderVacationHistoryView);
+}
+
+function renderVacationHistoryView(entries) {
+  const format = (iso) => new Date(iso)
+    .toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  setContent(`
+    ${renderBack('settings', 'Settings')}
+    <h1>Past vacations</h1>
+    ${entries.length ? `
+      <div class="rows">
+        ${entries.map(entry => `
+          <div class="row">
+            <span class="row-text">
+              <span class="row-name">${format(entry.started_at)} to ${format(entry.ended_at)}</span>
+              <span class="row-meta">${formatVacationDays(entry.days_elapsed)},
+                ${plural(entry.products_affected, 'product')} waited</span>
+            </span>
+          </div>
+        `).join('')}
+      </div>
+    ` : '<div class="empty-state"><p>None yet</p></div>'}
+  `);
+}
+
+// Categories
+
+let _categories = [];
+
+function loadCategoriesView() {
+  return showWhenLoaded('your categories', () => api('/categories'), (categories) => {
+    _categories = categories;
+    setContent(`
+      ${renderBack('settings', 'Settings')}
+      <h1>Categories</h1>
+      <div class="actions">
+        <button class="text-btn" data-key="add-category" onclick="openCategoryForm()">New category</button>
+      </div>
+      ${categories.length ? `
+        <div class="rows">
+          ${categories.map(c => renderLinkRow({
+            name: c.name, key: `category-${c.id}`, onclick: `openCategoryForm('${c.id}')`,
+          })).join('')}
+        </div>
+      ` : '<div class="empty-state"><p>Categories group your products</p></div>'}
+    `);
+  });
+}
+
+function openCategoryForm(categoryId = null) {
+  const category = _categories.find(c => c.id === categoryId);
+  openSheet(`
+    <h2 class="modal-title">${category ? 'Edit category' : 'New category'}</h2>
+    <form onsubmit="submitCategoryForm('${category?.id || ''}'); return false;">
+      ${renderNameField(category?.name, 'e.g. Baking')}
+      <div class="modal-buttons">
+        <button class="modal-btn modal-btn-primary">${category ? 'Save changes' : 'Add category'}</button>
+        ${category ? `
+          <button type="button" class="modal-btn delete-btn" onclick="confirmDeleteCategory('${category.id}')">Delete category</button>
+        ` : ''}
+        <button type="button" class="modal-btn modal-btn-tertiary" onclick="closeSheet()">Cancel</button>
+      </div>
+    </form>
+  `, { focusName: !category });
+}
+
+async function submitCategoryForm(categoryId) {
+  const name = readNameField();
+  if (!name) return;
+  try {
+    await api(categoryId ? `/categories/${categoryId}` : '/categories',
+      { method: categoryId ? 'PUT' : 'POST', body: { name } });
+    closeSheet();
+    refreshCurrentView();
+  } catch (err) {
+    showError("Couldn't save this category", err);
+  }
+}
+
+function confirmDeleteCategory(categoryId) {
+  const { name } = _categories.find(c => c.id === categoryId);
+  confirmDelete('Delete this category?', `${name} will be gone for good.`, `deleteCategory('${categoryId}')`);
+}
+
+async function deleteCategory(categoryId) {
+  closeSheet();
+  try {
+    await api(`/categories/${categoryId}`, { method: 'DELETE' });
+    refreshCurrentView();
+  } catch (err) {
+    // Refused while products still use it, and the reason says so
+    showError("Couldn't delete this category", err);
+  }
+}
+
+// Sheets: forms and questions, one at a time
+
+let _sheet = null; // { overlay, sheet, opener }
+
+function openSheet(content, { focusName = false } = {}) {
+  // An old message would cover the buttons
+  document.getElementById('notice')?.classList.remove('visible');
+  if (_sheet) {
+    // Another step of the same sheet
+    _sheet.sheet.innerHTML = `<div class="modal-handle"></div>${content}`;
+    _sheet.sheet.scrollTop = 0;
+    _sheet.sheet.focus();
+    return;
+  }
+
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.addEventListener('click', closeSheet);
+
+  const sheet = document.createElement('div');
+  sheet.className = 'modal-sheet';
+  sheet.tabIndex = -1;
+  sheet.setAttribute('role', 'dialog');
+  sheet.setAttribute('aria-modal', 'true');
+  sheet.innerHTML = `<div class="modal-handle"></div>${content}`;
+
+  _sheet = { overlay, sheet, opener: document.activeElement?.dataset?.key };
+  document.body.append(overlay, sheet);
+  document.querySelector('.app').inert = true;
+
+  requestAnimationFrame(() => {
+    overlay.classList.add('visible');
+    sheet.classList.add('visible');
+    (focusName ? document.getElementById('form-name') : sheet)?.focus({ preventScroll: true });
+  });
+}
+
+function closeSheet() {
+  if (!_sheet) return;
+  const { overlay, sheet, opener } = _sheet;
+  _sheet = null;
+  document.querySelector('.app').inert = false;
+  overlay.classList.remove('visible');
+  sheet.classList.remove('visible');
+  // A new sheet can open while this one is still sliding away
+  sheet.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+  setTimeout(() => { overlay.remove(); sheet.remove(); }, 300);
+  if (opener) appContent.querySelector(`[data-key="${opener}"]`)?.focus({ preventScroll: true });
+}
+
+function renderNameField(name, example) {
+  return `
+    <div class="form-group">
+      <label class="form-label" for="form-name">Name</label>
+      <input type="text" id="form-name" class="form-input" value="${esc(name)}"
+        placeholder="${example}" maxlength="200" autocomplete="off">
+    </div>
+  `;
+}
+
+// The typed name, or nothing after pointing out that it's missing
+function readNameField() {
+  const input = document.getElementById('form-name');
+  const name = input.value.trim();
+  if (!name) {
+    input.classList.add('missing');
+    input.focus();
+  }
+  return name;
+}
+
+function confirmDelete(title, text, onclick) {
+  openSheet(`
+    <h2 class="modal-title">${title}</h2>
+    <p class="modal-subtitle">${esc(text)}</p>
+    <div class="modal-buttons">
+      <button class="modal-btn modal-btn-primary delete-btn" onclick="${onclick}">Yes, delete</button>
+      <button class="modal-btn modal-btn-tertiary" onclick="closeSheet()">Cancel</button>
+    </div>
+  `);
 }

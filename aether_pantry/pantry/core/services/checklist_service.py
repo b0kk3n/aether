@@ -1,5 +1,6 @@
 """Checklist service - business logic for cross-cutting product checklists."""
 
+from collections import Counter
 from datetime import datetime
 from typing import Optional
 
@@ -43,46 +44,54 @@ class ChecklistService:
         return ChecklistService.get_by_id(checklist_id)
 
     @staticmethod
-    def get_by_id(checklist_id: str) -> Optional[Checklist]:
-        """Get a checklist by ID (without products), including status counts."""
+    def _load(checklist_id: Optional[str] = None) -> list[ChecklistWithProducts]:
+        """Checklists with their products and counts, ordered by name.
+
+        Counts and sorting both use effective_status, so a product whose
+        interval has run out counts as low here like everywhere else.
+        """
+        where, params = ("WHERE id = ?", (checklist_id,)) if checklist_id else ("", ())
         with get_db() as conn:
-            row = conn.execute(
-                "SELECT * FROM checklists WHERE id = ?", (checklist_id,)
-            ).fetchone()
-            if not row:
-                return None
+            rows = conn.execute(
+                f"SELECT * FROM checklists {where} ORDER BY name COLLATE NOCASE", params
+            ).fetchall()
+            members = conn.execute("SELECT checklist_id, product_id FROM checklist_products").fetchall()
+        if not rows:
+            return []
 
-            counts = conn.execute(
-                """
-                SELECT
-                    SUM(CASE WHEN p.status = 'out' THEN 1 ELSE 0 END) as out_count,
-                    SUM(CASE WHEN p.status = 'low' THEN 1 ELSE 0 END) as low_count,
-                    SUM(CASE WHEN p.status = 'in_stock' THEN 1 ELSE 0 END) as in_stock_count
-                FROM checklist_products cp
-                JOIN products p ON cp.product_id = p.id
-                WHERE cp.checklist_id = ?
-                """,
-                (checklist_id,),
-            ).fetchone()
+        products = {p.id: p for p in ProductService.get_all()}
+        tier_order = {ProductStatus.OUT: 0, ProductStatus.LOW: 1, ProductStatus.IN_STOCK: 2}
 
-        return Checklist(
-            id=row["id"],
-            name=row["name"],
-            description=row["description"] or "",
-            icon=row["icon"],
-            created_at=datetime.fromisoformat(row["created_at"]),
-            out_count=counts["out_count"] or 0,
-            low_count=counts["low_count"] or 0,
-            in_stock_count=counts["in_stock_count"] or 0,
-        )
+        result = []
+        for row in rows:
+            own = [
+                products[m["product_id"]] for m in members
+                if m["checklist_id"] == row["id"] and m["product_id"] in products
+            ]
+            own.sort(key=lambda p: (tier_order[p.effective_status], p.last_checked))
+            counts = Counter(p.effective_status for p in own)
+            result.append(ChecklistWithProducts(
+                id=row["id"],
+                name=row["name"],
+                description=row["description"] or "",
+                icon=row["icon"],
+                created_at=datetime.fromisoformat(row["created_at"]),
+                out_count=counts[ProductStatus.OUT],
+                low_count=counts[ProductStatus.LOW],
+                in_stock_count=counts[ProductStatus.IN_STOCK],
+                products=[ProductSummary(**p.model_dump(include=set(ProductSummary.model_fields))) for p in own],
+            ))
+        return result
+
+    @staticmethod
+    def get_by_id(checklist_id: str) -> Optional[Checklist]:
+        """Get a checklist by ID, including status counts."""
+        return ChecklistService.get_with_products(checklist_id)
 
     @staticmethod
     def get_all() -> list[Checklist]:
         """Get all checklists with summary status counts, ordered by name."""
-        with get_db() as conn:
-            rows = conn.execute("SELECT id FROM checklists ORDER BY name").fetchall()
-
-        return [ChecklistService.get_by_id(row["id"]) for row in rows]
+        return ChecklistService._load()
 
     @staticmethod
     def get_with_products(checklist_id: str) -> Optional[ChecklistWithProducts]:
@@ -92,59 +101,8 @@ class ChecklistService:
         last_checked first) within each tier - same walk order whether
         standing at a market stall or in your own cupboard.
         """
-        checklist = ChecklistService.get_by_id(checklist_id)
-        if not checklist:
-            return None
-
-        with get_db() as conn:
-            rows = conn.execute(
-                "SELECT product_id FROM checklist_products WHERE checklist_id = ?",
-                (checklist_id,),
-            ).fetchall()
-
-        products = [ProductService.get_by_id(row["product_id"]) for row in rows]
-        products = [p for p in products if p is not None]
-
-        tier_order = {ProductStatus.OUT: 0, ProductStatus.LOW: 1, ProductStatus.IN_STOCK: 2}
-        products.sort(key=lambda p: (tier_order[p.effective_status], p.last_checked))
-
-        summaries = [
-            ProductSummary(
-                id=p.id,
-                name=p.name,
-                category_id=p.category_id,
-                category_name=p.category_name,
-                category_icon=p.category_icon,
-                status=p.status,
-                effective_status=p.effective_status,
-                last_checked=p.last_checked,
-                interval_days=p.interval_days,
-            )
-            for p in products
-        ]
-
-        return ChecklistWithProducts(
-            id=checklist.id,
-            name=checklist.name,
-            description=checklist.description,
-            icon=checklist.icon,
-            created_at=checklist.created_at,
-            out_count=checklist.out_count,
-            low_count=checklist.low_count,
-            in_stock_count=checklist.in_stock_count,
-            products=summaries,
-        )
-
-    @staticmethod
-    def get_product_ids(checklist_id: str) -> list[str]:
-        """Get list of product IDs in a checklist."""
-        with get_db() as conn:
-            rows = conn.execute(
-                "SELECT product_id FROM checklist_products WHERE checklist_id = ?",
-                (checklist_id,),
-            ).fetchall()
-
-        return [row["product_id"] for row in rows]
+        found = ChecklistService._load(checklist_id)
+        return found[0] if found else None
 
     @staticmethod
     def update(checklist_id: str, update: ChecklistUpdate) -> Optional[Checklist]:
@@ -203,11 +161,6 @@ class ChecklistService:
                 added += cursor.rowcount
 
         return added
-
-    @staticmethod
-    def add_product(checklist_id: str, product_id: str) -> bool:
-        """Add a single product to a checklist."""
-        return ChecklistService.add_products(checklist_id, [product_id]) == 1
 
     @staticmethod
     def remove_product(checklist_id: str, product_id: str) -> bool:

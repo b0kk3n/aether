@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1
+
+### The font loads in Home Assistant, and the API is closed to other websites
+
+- Fixed: opened through Home Assistant, the app's own font and icon didn't load, so it showed in your device's font instead
+- Websites you visit can no longer read or change Aether's data through your browser. Home Assistant and the app itself work as before
+
 ## 1.0.0
 
 ### The new look, everywhere

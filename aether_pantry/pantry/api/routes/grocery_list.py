@@ -19,7 +19,8 @@ def list_grocery_items():
 
 @router.post("", response_model=GroceryListItem, status_code=201)
 def add_grocery_item(item: GroceryListItemCreate):
-    """Add a line. Resolves a product match now (linked vs free text)."""
+    """Add a line. Resolves a product match now (linked vs free text).
+    Something already on the list returns the line that's there."""
     return GroceryListService.add_item(item.raw_text)
 
 
@@ -37,6 +38,15 @@ def check_off_grocery_item(item_id: str):
     """Check off a line - resets the linked product (if any) and removes the line."""
     if not GroceryListService.check_off(item_id):
         raise HTTPException(status_code=404, detail="Grocery list item not found")
+
+
+@router.post("/{item_id}/undo", response_model=GroceryListItem)
+def undo_check_off(item_id: str):
+    """Put a checked-off line back, with its product as it was. Works for a day."""
+    item = GroceryListService.undo_check_off(item_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="This can't be undone anymore")
+    return item
 
 
 @router.delete("/{item_id}", status_code=204)

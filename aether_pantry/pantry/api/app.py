@@ -1,19 +1,18 @@
 """FastAPI application for Aether Pantry."""
 
 import json
+import os
+import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-
-from pantry import __version__
 from starlette.middleware.base import BaseHTTPMiddleware
 
-import os
-
+from pantry import __version__
 from pantry.core import init_db, migrate_db
 from pantry.api.routes import (
     categories_router,
@@ -50,7 +49,32 @@ class IngressMiddleware(BaseHTTPMiddleware):
         ingress_path = request.headers.get("x-ingress-path", "")
         if ingress_path:
             request.scope["root_path"] = ingress_path
+            # The path has to include root_path, or the static files give a 404
+            request.scope["path"] = ingress_path + request.scope["path"]
         return await call_next(request)
+
+
+class SameSiteMiddleware(BaseHTTPMiddleware):
+    """Refuses changes that another website sends through someone's browser.
+
+    The API has no login. Browsers name the sending page in the Origin header,
+    also for requests they send without asking first. Requests without one, such
+    as those from Home Assistant's server, don't come from a web page.
+    """
+
+    async def dispatch(self, request: Request, call_next):
+        if request.method not in ("GET", "HEAD", "OPTIONS") and self._from_other_site(request.headers):
+            return JSONResponse({"detail": "Other websites can't make changes here"}, status_code=403)
+        return await call_next(request)
+
+    @staticmethod
+    def _from_other_site(headers) -> bool:
+        origin = headers.get("origin")
+        # A web page can't set X-Ingress-Path or Sec-Fetch-Site itself
+        if not origin or headers.get("x-ingress-path") or headers.get("sec-fetch-site") == "same-origin":
+            return False
+        own_addresses = {headers.get("host"), headers.get("x-forwarded-host")}
+        return urlsplit(origin).netloc not in own_addresses
 
 
 def create_app() -> FastAPI:
@@ -63,14 +87,15 @@ def create_app() -> FastAPI:
     )
 
     app.add_middleware(IngressMiddleware)
+    app.add_middleware(SameSiteMiddleware)
 
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+    # No CORS headers on purpose: the UI is served from the same address, and
+    # the API has no login, so other websites shouldn't be able to read it.
+
+    @app.exception_handler(sqlite3.IntegrityError)
+    async def handle_broken_reference(request: Request, exc: sqlite3.IntegrityError):
+        # E.g. saving a product in a category that was just deleted elsewhere
+        return JSONResponse({"detail": "Something this refers to no longer exists"}, status_code=409)
 
     # API routes
     app.include_router(categories_router, prefix="/api")

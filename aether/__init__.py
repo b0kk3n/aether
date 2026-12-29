@@ -3,7 +3,7 @@
 Your home, managed. Your mind, free.
 """
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 
 from .core import (
     # Models

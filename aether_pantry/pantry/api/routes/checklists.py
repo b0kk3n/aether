@@ -73,8 +73,7 @@ def add_product_to_checklist(checklist_id: str, product_id: str):
     if not checklist:
         raise HTTPException(status_code=404, detail="Checklist not found")
 
-    if not ChecklistService.add_product(checklist_id, product_id):
-        raise HTTPException(status_code=400, detail="Could not add product to checklist")
+    ChecklistService.add_products(checklist_id, [product_id])
 
 
 @router.delete("/{checklist_id}/products/{product_id}", status_code=204)

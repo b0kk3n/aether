@@ -20,6 +20,10 @@ from pantry.core.database import get_db
 # point).
 MIN_RESTOCK_SAMPLES = 3
 
+# Restocks closer together than this count as one: a second tap, or one shopping
+# trip ticked off in two places, isn't a new cycle.
+SAME_RESTOCK_DAYS = 0.5
+
 # "Consistent enough to suggest": the largest gap is at most this many
 # times the smallest gap. Simple and explainable rather than a proper
 # statistical test, which isn't warranted for this few data points anyway.
@@ -124,7 +128,7 @@ class ProductService:
 
         with get_db() as conn:
             rows = conn.execute(
-                f"SELECT * FROM products_effective WHERE {where_clause} ORDER BY name",
+                f"SELECT * FROM products_effective WHERE {where_clause} ORDER BY name COLLATE NOCASE",
                 params,
             ).fetchall()
 
@@ -148,15 +152,7 @@ class ProductService:
 
         with get_db() as conn:
             if status == ProductStatus.IN_STOCK:
-                now = datetime.now().isoformat()
-                conn.execute(
-                    "UPDATE products SET status = ?, last_checked = ? WHERE id = ?",
-                    (status.value, now, product_id),
-                )
-                conn.execute(
-                    "INSERT INTO restock_log (id, product_id, restocked_at) VALUES (?, ?, ?)",
-                    (generate_id(), product_id, now),
-                )
+                ProductService.restock(conn, product_id)
             else:
                 conn.execute(
                     "UPDATE products SET status = ? WHERE id = ?",
@@ -164,6 +160,22 @@ class ProductService:
                 )
 
         return ProductService.get_by_id(product_id)
+
+    @staticmethod
+    def restock(conn: sqlite3.Connection, product_id: str) -> tuple[str, str]:
+        """Put a product back in stock and start a clean interval, without the
+        days of past vacations. Returns the time used and the restock_log id."""
+        now = datetime.now().isoformat()
+        log_id = generate_id()
+        conn.execute(
+            "UPDATE products SET status = 'in_stock', last_checked = ?, vacation_offset_days = 0 WHERE id = ?",
+            (now, product_id),
+        )
+        conn.execute(
+            "INSERT INTO restock_log (id, product_id, restocked_at) VALUES (?, ?, ?)",
+            (log_id, product_id, now),
+        )
+        return now, log_id
 
     @staticmethod
     def update(product_id: str, update: ProductUpdate) -> Optional[Product]:
@@ -255,7 +267,12 @@ class ProductService:
                     (row["id"],),
                 ).fetchall()
 
-                timestamps = [datetime.fromisoformat(r["restocked_at"]) for r in log_rows]
+                timestamps = []
+                for r in log_rows:
+                    at = datetime.fromisoformat(r["restocked_at"])
+                    if timestamps and (at - timestamps[-1]).total_seconds() / 86400 < SAME_RESTOCK_DAYS:
+                        continue
+                    timestamps.append(at)
                 if len(timestamps) < MIN_RESTOCK_SAMPLES:
                     continue
 
@@ -263,7 +280,7 @@ class ProductService:
                     (timestamps[i] - timestamps[i - 1]).total_seconds() / 86400
                     for i in range(1, len(timestamps))
                 ]
-                if min(gaps) <= 0 or max(gaps) / min(gaps) > MAX_GAP_RATIO:
+                if max(gaps) / min(gaps) > MAX_GAP_RATIO:
                     continue
 
                 dismissed_at = (
@@ -271,7 +288,7 @@ class ProductService:
                     if row["interval_suggestion_dismissed_at"]
                     else None
                 )
-                if dismissed_at and dismissed_at >= timestamps[-1]:
+                if dismissed_at and dismissed_at >= datetime.fromisoformat(log_rows[-1]["restocked_at"]):
                     continue  # dismissed, and no new restock since then
 
                 sorted_gaps = sorted(gaps)
